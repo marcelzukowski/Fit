@@ -32,6 +32,13 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
           settings: '', equipment: '', technique: '', loadType: 'kg', increment: 2.5, notes: '' },
       ],
     } },
+    ...Array.from({ length: 7 }, (_, index): CloudSnapshot['records'][number] => ({
+      kind: 'history', id: String(index + 1), value: {
+        number: index + 1, date: '2025-01-02', sessionId: 'historical-test', mode: 'Plan',
+        day: 'Trening z długą listą', variantId: 'Wariant ćwiczenia z długą nazwą ' + (index + 1),
+        result: '20 kg × 10', loadType: 'kg', sets: [], notes: '', settings: '', status: 'OK',
+      },
+    })),
   ] };
   let exchanges = 0;
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS' };
@@ -136,6 +143,22 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     await phone.getByRole('button', { name: 'Zakończ trening' }).click();
     await expect(page.getByText('Na dziś jest już zapisana sesja.')).toBeVisible({ timeout: 5000 });
     await expect(page.getByRole('link', { name: 'Wznów' })).toHaveCount(0);
+
+    await phone.setViewportSize({ width: 320, height: 720 });
+    const historyRow = phone.getByRole('link', { name: /Trening z długą listą.*Szczegóły/ });
+    await expect(historyRow).toBeVisible();
+    const label = historyRow.getByText('Szczegóły', { exact: true });
+    const layout = await label.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return {
+        lines: range.getClientRects().length,
+        fits: element.getBoundingClientRect().right <= document.documentElement.clientWidth,
+      };
+    });
+    expect(layout).toEqual({ lines: 1, fits: true });
+    await historyRow.click();
+    await expect(phone.getByRole('heading', { name: 'Zapisana sesja' })).toBeVisible();
   } finally {
     await other.close();
   }
