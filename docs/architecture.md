@@ -1,6 +1,14 @@
 # Architektura
 
-Vite buduje SPA React do ścieżki `/Fit/`. HashRouter zapewnia odświeżanie podstron na hostingu statycznym. Service worker pobiera wyłącznie pliki wersji Fit, korzysta z cache powiązanego ze ścieżką i akceptuje ręczną aktualizację. API Google omija cache PWA.
+Vite buduje SPA React do ścieżki `/Fit/`. HashRouter zapewnia odświeżanie podstron na hostingu statycznym. Service worker pobiera wyłącznie pliki wersji Fit, korzysta z cache powiązanego ze ścieżką i akceptuje ręczną aktualizację. Żądania API omijają cache PWA.
+
+## Tryb chmurowy
+
+- `cloudProvider.tsx` obsługuje logowanie hasłem, zapis sesji Supabase Auth, powiadomienia Realtime i wznawianie synchronizacji po powrocie do aplikacji. Import korzysta z lokalnej kopii poprzedniego Fit.
+- `cloudRecords.ts` rozkłada dane na niezależne rekordy. `cloudSync.ts` przechowuje kolejkę w IndexedDB przed zapisem i porównuje rekordy z aktualną rewizją serwera. Rozłączne zmiany mogą się połączyć. Konflikt tego samego rekordu wymaga decyzji użytkownika. Kolejne połączenie może bezpiecznie ponowić żądanie z tym samym identyfikatorem.
+- Baza egzekwuje uprawnienia właściciela, unikalny wpis wagi na datę i pojedynczy aktywny trening. Zapis zestawu zmian i przyrost rewizji są jedną transakcją. Realtime obserwuje rewizję. Raport z danych aplikacji powstaje w przeglądarce.
+
+## Wersja arkuszowa i demo
 
 - `recipes.ts` i `nutrition.ts` przeliczają dane bez zapisu. `diary.ts` i `tracker.ts` walidują schematy oraz przygotowują jawne operacje arkusza.
 - `sheets.ts` udostępnia odczyt i zapis wyłącznie do wskazanych ról. Używa grupowych odczytów i jawnego typu String dla tekstów użytkownika. OAuth i token istnieją tylko w pamięci procesu przeglądarki.

@@ -1,0 +1,6 @@
+project_id = "fit"
+
+[auth]
+enable_signup = false
+site_url = "https://marcelzukowski.github.io/Fit/"
+additional_redirect_urls = ["https://marcelzukowski.github.io/Fit/", "http://localhost:4178/Fit/"]

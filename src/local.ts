@@ -23,3 +23,24 @@ export async function localTransaction<T>(mode: IDBTransactionMode, work: (table
 
 export const loadLocal = <T>(key: string) => localTransaction<T | undefined>('readonly', table => table.get(key));
 export const saveLocal = <T>(key: string, value: T) => localTransaction('readwrite', table => table.put(value, key));
+
+export async function updateLocal<T>(key: string, update: (previous: T | undefined) => T): Promise<T> {
+  let next!: T;
+  let failure: unknown;
+  try {
+    await localTransaction('readwrite', table => {
+      const read = table.get(key);
+      read.onsuccess = () => {
+        try {
+          next = update(read.result as T | undefined);
+          table.put(next, key);
+        } catch (error) {
+          failure = error;
+          table.transaction.abort();
+        }
+      };
+      return read;
+    });
+  } catch (error) { throw failure ?? error; }
+  return next;
+}

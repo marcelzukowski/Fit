@@ -41,12 +41,14 @@ export function TrainingPage() {
     const same = data.workout?.date === todayWarsaw() && data.workout.day === target;
     const scheduledPositions = activePositions(data.tracker.positions, target);
     const workout: Workout = same ? data.workout! : { id: crypto.randomUUID(), date: todayWarsaw(), day: target, positions: scheduledPositions, results: Object.fromEntries(scheduledPositions.map(p => [p.id, createResult(p)])) };
-    if (!same) await update({ workout });
+    if (!same) {
+      try { await update({ workout }); } catch { return; }
+    }
     navigate('/trening/' + encodeURIComponent(workout.id));
   };
   return <>
     <PageHeader title="Trening" description="Plan na dziś i rozpoczęta sesja." actions={<Link className="button secondary" to="/plan">Edytuj plan</Link>} />
-    {existing && <section className="panel flow"><div className="row"><div><strong>Masz rozpoczęty trening</strong><p className="muted">{existing.day} · {dateLabel(existing.date)}</p></div><Link className="button primary" to={'/trening/' + encodeURIComponent(existing.id)}>Wznów</Link><button className="plain" onClick={() => { if (window.confirm('Porzucić rozpoczęty trening?')) void update({ workout: undefined }); }} disabled={todayQueued}>Porzuć</button></div></section>}
+    {existing && <section className="panel flow"><div className="row"><div><strong>Masz rozpoczęty trening</strong><p className="muted">{existing.day} · {dateLabel(existing.date)}</p></div><Link className="button primary" to={'/trening/' + encodeURIComponent(existing.id)}>Wznów</Link><button className="plain" onClick={() => { if (window.confirm('Porzucić rozpoczęty trening?')) void update({ workout: undefined }).catch(() => undefined); }} disabled={todayQueued}>Porzuć</button></div></section>}
     {!scheduled && <p className="status info">Dzień regeneracji. Nadal możesz wybrać dowolny plan.</p>}
     <section className="panel flow"><div className="section-heading"><div><h2>{scheduled ? 'Plan na dziś' : 'Wybierz trening'}</h2><p className="muted">{dayWarsaw()}, {dateLabel(todayWarsaw())}</p></div></div>
       <label className="field">Dzień planu<select value={day} onChange={event => setPicked(event.target.value)}>{days.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
@@ -79,7 +81,7 @@ export function SessionPage() {
   const { id = '' } = useParams();
   const { data, update, submit, status } = useFit();
   const navigate = useNavigate();
-  const [working, setWorking] = useState(() => data.workout?.id === id ? data.workout : undefined);
+  const [working, setWorking] = useState<Workout>();
   const workout = data.workout?.id === id ? working ?? data.workout : undefined;
   const [confirm, setConfirm] = useState(false);
   const [replacement, setReplacement] = useState(draftVariant);
@@ -90,7 +92,12 @@ export function SessionPage() {
     const records = data.tracker.history.filter(h => h.sessionId === id);
     return <><PageHeader title="Zapisana sesja" back={{ to: '/historia', label: 'Historia' }} />{records.length ? <HistorySession entries={records} editable /> : <Empty title="Nie znaleziono sesji" />}</>;
   }
-  const updateWorkout = (next: Workout) => { setWorking(next); void update({ workout: next }).catch(() => undefined); };
+  const updateWorkout = (next: Workout) => {
+    setWorking(next);
+    void update({ workout: next }, { workout }).catch(() => undefined).finally(() => {
+      if (data.mode === 'cloud') setWorking(current => current === next ? undefined : current);
+    });
+  };
   const setPositionResult = (positionId: string, value: NonNullable<Workout['results'][string]> | null) => updateWorkout({ ...workout, results: { ...workout.results, [positionId]: value } });
   const queued = data.pending.some(item => item.role === 'tracker' && item.operation.kind === 'workout' && item.operation.workout.id === id);
   const complete = (pos: Position) => {
@@ -173,17 +180,21 @@ export function SessionPage() {
 function HistorySession({ entries, editable = false }: { entries: HistoryEntry[]; editable?: boolean }) {
   const { data, submit } = useFit();
   const [rows, setRows] = useState(entries.map(clone));
+  const [original, setOriginal] = useState(entries);
   const [editing, setEditing] = useState(false);
   const save = async () => {
     for (let i = 0; i < rows.length; i++) {
-      if (JSON.stringify(rows[i]) === JSON.stringify(entries[i])) continue;
-      if (!await submit({ role: 'tracker', operation: { kind: 'history', entry: rows[i], expected: entries[i] } })) return;
+      if (JSON.stringify(rows[i]) === JSON.stringify(original[i])) continue;
+      if (!await submit({ role: 'tracker', operation: { kind: 'history', entry: rows[i], expected: original[i] } })) return;
     }
     setEditing(false);
   };
   const variant = (id: string) => data.tracker.positions.flatMap(p => p.variants).find(v => v.id === id);
-  return <section className="panel flow">{editable && <div className="row"><strong>{entries[0]?.day} · {dateLabel(entries[0]?.date)}</strong>{entries.every(entry => isPlan(entry.mode)) && <button className="button secondary" onClick={() => editing ? void save() : setEditing(true)}>{editing ? <><Save size={16} /> Zapisz korekty</> : 'Popraw zapis'}</button>}</div>}
-    {rows.map((entry, rowIndex) => <div className="line-item flow" key={entry.number}><div><strong>{variant(entry.variantId)?.name ?? (entry.variantId || 'Ćwiczenie archiwalne')}</strong><span className="chip">{entry.mode === 'Freestyle' ? 'Freestyle' : entry.day}</span></div><p>{entry.sets.map((set, index) => `S${index + 1}: ${set.kg == null ? entry.loadType : num(set.kg)} × ${set.reps}${set.rir == null ? '' : ` · RIR ${num(set.rir)}`}${set.note ? ' · ' + set.note : ''}`).join(' / ') || entry.result}</p>
+  return <section className="panel flow">{editable && <div className="row"><strong>{entries[0]?.day} · {dateLabel(entries[0]?.date)}</strong>{entries.every(entry => isPlan(entry.mode)) && <button className="button secondary" onClick={() => {
+    if (editing) { void save(); return; }
+    setRows(entries.map(clone)); setOriginal(entries); setEditing(true);
+  }}>{editing ? <><Save size={16} /> Zapisz korekty</> : 'Popraw zapis'}</button>}</div>}
+    {(editing ? rows : entries).map((entry, rowIndex) => <div className="line-item flow" key={entry.number}><div><strong>{variant(entry.variantId)?.name ?? (entry.variantId || 'Ćwiczenie archiwalne')}</strong><span className="chip">{entry.mode === 'Freestyle' ? 'Freestyle' : entry.day}</span></div><p>{entry.sets.map((set, index) => `S${index + 1}: ${set.kg == null ? entry.loadType : num(set.kg)} × ${set.reps}${set.rir == null ? '' : ` · RIR ${num(set.rir)}`}${set.note ? ' · ' + set.note : ''}`).join(' / ') || entry.result}</p>
       {editing && <><SetEditor sets={entry.sets} onChange={sets => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, sets } : item))} loadType={entry.loadType} /><label className="field">Ustawienia<input value={entry.settings} onChange={e => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, settings: e.target.value } : item))} /></label><label className="field">Notatki<textarea value={entry.notes} onChange={e => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, notes: e.target.value } : item))} /></label></>}</div>)}
   </section>;
 }

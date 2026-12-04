@@ -6,6 +6,8 @@
 4. Uruchom Fit, otwórz **Ustawienia → Google Sheets**, wpisz publiczny Client ID i podaj prywatne URL lub ID trzech różnych plików. Wybierz **Połącz z Google** albo **Tylko odczyt**. Udziel dostępu przez konto mające odpowiednie prawa do wszystkich plików.
 5. Udany odczyt potwierdza dostęp do danych i nagłówki. Weryfikacja prawa zapisu dla konkretnego pliku następuje podczas autoryzowanego zapisu i odczytu kontrolnego. Zakres OAuth dotyczy API Sheets, a prawa do konkretnych plików wynikają z udostępnienia. Fit ogranicza zapis do roli dziennika i trackera oraz do wskazanych zakładek i pól. Pliki pozostają prywatne.
 
+Aby skorzystać z tych samych ustawień na kolejnym urządzeniu, wybierz **Pobierz konfigurację** w Fit na urządzeniu z uzupełnionym formularzem. Na drugim urządzeniu otwórz **Ustawienia → Google Sheets → Wczytaj konfigurację** i wybierz `fit-konfiguracja.json`. Potwierdź odczyt lub zapis przez Google. Plik zawiera identyfikator klienta OAuth i identyfikatory trzech arkuszy. Przechowuj go prywatnie.
+
 ## Nowy dziennik
 
 Utwórz prywatny arkusz `Fit_Dziennik_zywieniowy` po uzyskaniu zgody. Ustaw lokalizację Polska i strefę Europe/Warsaw. Dodaj trzy zakładki i wklej ich nagłówki od A1. Każda linia w bloku jest rozdzielona tabulatorami.

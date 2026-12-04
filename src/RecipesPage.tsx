@@ -53,7 +53,7 @@ export function RecipesPage() {
       <Link to="/skladniki" className="button secondary"><ListChecks size={17} /> Baza składników</Link>
       {authorization !== 'none' && <button className="button secondary" onClick={() => void refresh(true)} disabled={status?.kind === 'busy'}><RotateCw size={17} /> Odśwież</button>}
     </>} />
-    {!data.book.recipes.length ? <Empty title="Brakuje książki przepisów"><Link className="button primary" to="/ustawienia">Połącz Google Sheets</Link></Empty> : <>
+    {!data.book.recipes.length ? <Empty title="Brakuje książki przepisów"><Link className="button primary" to="/ustawienia">{data.mode === 'cloud' ? 'Otwórz ustawienia Fit' : 'Połącz Google Sheets'}</Link></Empty> : <>
       <div className="catalog-controls">
         <label className="search"><Search size={20} /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Szukaj przepisu lub składnika" aria-label="Szukaj przepisu lub składnika" /></label>
         <div className="filter-line">

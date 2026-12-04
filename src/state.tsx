@@ -1,57 +1,13 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { applyDiary, type Diary, type DiaryOperation, diaryChanges, parseDiary, readDiaryRaw } from './diary';
-import { demoBook, demoDiary, demoTracker } from './demo';
+import { diaryChanges, parseDiary, readDiaryRaw } from './diary';
 import { loadLocal, saveLocal } from './local';
-import type { Book } from './recipes';
 import { GoogleError, googleToken, loadIdentity, readBook, readTracker, type Settings, sheetsClient, sourceIds, type Sources, type Token } from './sheets';
-import { parseTracker, type Tracker, trackerChanges, type TrackerOperation, type Workout } from './tracker';
+import { parseTracker, trackerChanges, type TrackerOperation } from './tracker';
+import { CloudFitProvider, cloudClient } from './cloudProvider';
+import { applyDemo, makeWorkspace as make, message, type Fit, type Pending, type Status, type Workspace } from './workspace';
 
-type PendingPayload = { role: 'diary'; operations: DiaryOperation[] } | { role: 'tracker'; operation: TrackerOperation };
-type Pending = PendingPayload & { id: string; createdAt: string };
-export type Shopping = { selected: Record<string, number>; checked: string[] };
-export type Workspace = {
-  mode: 'demo' | 'google';
-  settings: Settings;
-  book: Book;
-  diary: Diary;
-  tracker: Tracker;
-  bookAt?: string;
-  readAt?: string;
-  writeAt?: string;
-  pending: Pending[];
-  favorites: string[];
-  shopping: Shopping;
-  workout?: Workout;
-  drafts: Record<string, unknown>;
-  keepAwake: boolean;
-};
-type Status = { kind: 'busy' | 'ok' | 'error' | 'info'; text: string };
-const emptyData = { book: { products: [], recipes: [], warnings: [] }, diary: { meals: [], templates: [], goals: [] }, tracker: { history: [], positions: [], weights: [], warnings: [] } };
-const make = (mode: Workspace['mode']): Workspace => ({
-  mode, settings: { clientId: import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '', book: '', diary: '', tracker: '' },
-  ...(mode === 'demo' ? { book: demoBook, diary: demoDiary, tracker: demoTracker } : emptyData),
-  shopping: { selected: {}, checked: [] }, pending: [], favorites: [], drafts: {}, keepAwake: true,
-});
-const message = (error: unknown) => error instanceof Error ? error.message : 'Nieznany błąd.';
-type Fit = {
-  data: Workspace;
-  ready: boolean;
-  online: boolean;
-  authorization: 'none' | 'read' | 'write';
-  identityReady: boolean;
-  identityError: string;
-  status: Status | null;
-  prepareIdentity: () => void;
-  useMode: (mode: Workspace['mode']) => Promise<void>;
-  update: (patch: Partial<Workspace>) => Promise<void>;
-  draft: (key: string, value: unknown) => Promise<void>;
-  connect: (draft: Settings, writable: boolean) => Promise<void>;
-  refresh: (bookOnly?: boolean) => Promise<void>;
-  submit: (payload: PendingPayload) => Promise<boolean>;
-  send: (id: string) => Promise<boolean>;
-  discard: (id: string) => Promise<void>;
-  clear: () => Promise<void>;
-};
+export type { Workspace } from './workspace';
+
 const AppContext = createContext<Fit | null>(null);
 export function useFit() {
   const fit = useContext(AppContext);
@@ -59,41 +15,12 @@ export function useFit() {
   return fit;
 }
 
-function applyDemo(state: Workspace, payload: PendingPayload): Partial<Workspace> {
-  if (payload.role === 'diary') return { diary: applyDiary(state.diary, payload.operations) };
-  const op = payload.operation;
-  const tracker = structuredClone(state.tracker);
-  if (op.kind === 'weight') {
-    tracker.weights = [...tracker.weights.filter(item => item.date !== op.weight.date), op.weight];
-  } else if (op.kind === 'plan') {
-    tracker.positions = [...tracker.positions.filter(item => item.id !== op.position.id), op.position];
-  } else if (op.kind === 'history') {
-    const existing = tracker.history.find(item => item.number === op.entry.number);
-    if (!existing || existing.mode !== 'Plan') throw new Error('Zmieniaj tylko zapisane sesje planu.');
-    tracker.history = tracker.history.map(item => item.number === op.entry.number ? structuredClone(op.entry) : item);
-  } else if (op.kind === 'workout') {
-    const w = op.workout;
-    if (tracker.history.some(item => item.date === w.date && item.mode === 'Plan')) throw new Error('Na ten dzień jest już zapisana sesja.');
-    let number = Math.max(0, ...tracker.history.map(item => item.number));
-    for (const pos of w.positions) {
-      if (!(pos.id in w.results)) throw new Error('Uzupełnij lub pomiń wszystkie pozycje.');
-      const result = w.results[pos.id];
-      if (!result) continue;
-      const variant = pos.variants.find(item => item.id === result.variantId);
-      if (!variant) throw new Error('Brak wariantu w pozycji.');
-      if (!result.sets.length || result.sets.length > 4) throw new Error('Zapisz od jednej do czterech serii.');
-      tracker.history.push({ number: ++number, date: w.date, sessionId: w.id, mode: 'Plan', day: w.day, variantId: variant.id,
-        result: result.sets.map(set => (set.kg == null ? variant.loadType : set.kg + ' kg') + ' × ' + set.reps).join(' / '),
-        loadType: variant.loadType, sets: result.sets, settings: result.settings, notes: result.notes, status: 'OK' });
-      const current = tracker.positions.find(item => item.id === pos.id);
-      if (current && !current.variants.some(item => item.id === variant.id)) current.variants = pos.variants;
-    }
-    if (!tracker.history.some(item => item.sessionId === w.id)) throw new Error('Wymagane jest jedno wykonane ćwiczenie.');
-  }
-  return { tracker };
+export function FitProvider({ children }: { children: ReactNode }) {
+  if (cloudClient) return <CloudFitProvider client={cloudClient} render={api => <AppContext.Provider value={api}>{children}</AppContext.Provider>} />;
+  return <LegacyFitProvider>{children}</LegacyFitProvider>;
 }
 
-export function FitProvider({ children }: { children: ReactNode }) {
+function LegacyFitProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Workspace>(() => make('demo'));
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
@@ -109,7 +36,7 @@ export function FitProvider({ children }: { children: ReactNode }) {
     let alive = true;
     void (async () => {
       try {
-        const mode = await loadLocal<Workspace['mode']>('mode') ?? 'demo';
+        const mode = await loadLocal<'demo' | 'google'>('mode') ?? 'demo';
         const snapshot = await loadLocal<Workspace>('workspace:' + mode) ?? make(mode);
         if (alive) { current.current = snapshot; setData(snapshot); }
       } catch (error) { if (alive) setStatus({ kind: 'error', text: 'Nie udało się odczytać pamięci urządzenia. ' + message(error) }); }
@@ -213,10 +140,13 @@ export function FitProvider({ children }: { children: ReactNode }) {
   const api: Fit = {
     data, ready, online, status, identityError, identityReady: !!oauth,
     authorization: token ? token.writable ? 'write' : 'read' : 'none',
-    prepareIdentity: () => { if (!oauth && navigator.onLine) void loadIdentity().then(setOAuth).catch(error => setIdentityError(message(error))); },
+    prepareIdentity: () => {
+      if (oauth || !navigator.onLine) return;
+      void loadIdentity().then(client => { setOAuth(client); setIdentityError(''); }).catch(error => setIdentityError(message(error)));
+    },
     update, draft, send,
     useMode: async mode => {
-      if (current.current.mode === mode || cloudBusy.current) return;
+      if (mode === 'cloud' || current.current.mode === mode || cloudBusy.current) return;
       await serial.current.catch(() => undefined);
       const next = await loadLocal<Workspace>('workspace:' + mode) ?? make(mode);
       await saveLocal('mode', mode);

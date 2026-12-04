@@ -4,9 +4,9 @@ Fit jest polskojęzyczną aplikacją dla jednej osoby. Działa jako PWA na telef
 
 ## Dane i obsługa
 
-- Odczyt prywatnej książki, odczyt i zapis osobnego dziennika oraz kontrolowany odczyt i zapis istniejącego trackera. Jedna rola przypada na jeden unikalny plik. Google OAuth i konfiguracja urządzenia poprzedzają połączenie.
-- Ręczne odświeżanie, kopia ostatnich danych, odczyt kontrolny po zapisie, ręczne ponowienie kolejki oraz ostrzeganie o konflikcie. Token jest używany w pamięci. IndexedDB przechowuje robocze dane i lokalne preferencje.
-- Projekt wykorzystuje statyczny React i TypeScript, bez serwera aplikacji, zewnętrznej bazy, własnych kont, AI, XLSX i synchronizacji w tle. Produkcyjne źródła, sekrety i dane użytkownika pozostają poza repozytorium.
+- Po włączeniu wersji chmurowej prywatna baza Supabase Postgres przechowuje wpisy, aktywną sesję treningu, plan, historię, przepisy i preferencje. Jednorazowe przeniesienie kopii danych z poprzedniego Fit działa w pustej bazie.
+- Konto właściciela loguje się e-mailem i hasłem w Supabase Auth. Rejestracja publiczna jest wyłączona. Fit zachowuje sesję w obrębie każdej instalacji. Otwarte urządzenia aktualizują dane automatycznie. IndexedDB utrwala kopię roboczą i kolejkę zapisów z automatycznym ponowieniem oraz ostrzeganiem o konflikcie.
+- Projekt wykorzystuje statyczny React i TypeScript na GitHub Pages i zarządzane usługi Supabase. Produkcyjne źródła, sekrety i dane użytkownika pozostają poza repozytorium. ZIP z raportem zawiera JSON danych i tabele CSV.
 
 ## Przepisy i żywienie
 

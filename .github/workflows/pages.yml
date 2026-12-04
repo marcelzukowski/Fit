@@ -36,7 +36,15 @@ jobs:
         run: npm test
 
       - name: Build static site
-        run: npm run build
+        env:
+          VITE_FIT_SUPABASE_URL: ${{ vars.VITE_FIT_SUPABASE_URL }}
+          VITE_FIT_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_FIT_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [[ -n "$VITE_FIT_SUPABASE_URL$VITE_FIT_SUPABASE_PUBLISHABLE_KEY" && ( "$VITE_FIT_SUPABASE_URL" != https://* || "$VITE_FIT_SUPABASE_PUBLISHABLE_KEY" != sb_publishable_* ) ]]; then
+            echo 'Configure the HTTPS Supabase project URL and its publishable key as repository variables.'
+            exit 1
+          fi
+          npm run build
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

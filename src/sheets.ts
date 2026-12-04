@@ -21,6 +21,12 @@ export function sourceIds(input: Sources): Sources {
   return sources;
 }
 
+export function googleClientId(value: string) {
+  const id = value.trim();
+  if (!id.endsWith('.apps.googleusercontent.com')) throw new Error('Podaj identyfikator klienta OAuth typu Aplikacja internetowa.');
+  return id;
+}
+
 type TokenResponse = { access_token?: string; expires_in?: number | string; scope?: string; error?: string; error_description?: string };
 type OAuth = {
   initTokenClient: (config: {
@@ -52,11 +58,11 @@ export function loadIdentity(): Promise<OAuth> {
 }
 
 export function googleToken(oauth: OAuth, clientId: string, writable: boolean): Promise<Token> {
-  if (!clientId.trim().endsWith('.apps.googleusercontent.com')) throw new Error('Podaj identyfikator klienta OAuth typu Aplikacja internetowa.');
+  const id = googleClientId(clientId);
   return new Promise((resolve, reject) => {
     const scope = writable ? writeScope : readScope;
     const client = oauth.initTokenClient({
-      client_id: clientId.trim(), scope, include_granted_scopes: false,
+      client_id: id, scope, include_granted_scopes: false,
       error_callback: error => reject(new Error('Autoryzacja Google: ' + error.type)),
       callback: result => {
         if (result.error || !result.access_token || !result.expires_in) {

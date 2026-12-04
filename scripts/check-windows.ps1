@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$HttpOnly)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -42,6 +42,7 @@ try {
     $post = Invoke-WebRequest -Uri $ipUrl -Method Post -SkipHttpErrorCheck -TimeoutSec 3
     if ($missing.StatusCode -ne 404 -or $post.StatusCode -ne 405) { throw 'Serwer zwrócił nieprawidłowe statusy HTTP.' }
     Write-Output 'Fit.exe obsługuje podgląd, zasoby PWA i ograniczenia HTTP bez serwera Vite.'
+    if ($HttpOnly) { return }
 
     $env:FIT_PREVIEW_PORT = [string]$port
     $env:FIT_BROWSER = 'msedge'

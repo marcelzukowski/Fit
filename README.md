@@ -21,7 +21,8 @@ npm run dev
 
 Otwórz adres z terminala ze ścieżką `/Fit/`. Do sprawdzenia wersji instalowalnej użyj `npm run build` i `npm run preview`.
 
-- [Konfiguracja trzech arkuszy i OAuth](docs/google-setup.md)
+- [Prywatna baza Supabase, synchronizacja i przeniesienie arkuszy](docs/supabase-cloud.md)
+- [Konfiguracja poprzedniej wersji arkuszowej i OAuth](docs/google-setup.md)
 - [Przygotowanie wdrożenia](docs/deployment.md)
 - [Architektura i synchronizacja](docs/architecture.md)
 - [Kontrakty danych](docs/data-schema.md)
