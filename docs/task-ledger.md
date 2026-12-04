@@ -1,0 +1,22 @@
+# Stan prac Fit
+
+Aktualizuj po zweryfikowanych etapach. Artefakty demonstracyjne i logi są lokalne. Rejestr produkcyjny nie należy do repozytorium.
+
+| Etap | Zależności | Wykonanie | Status | Kryterium akceptacji i weryfikacja |
+| --- | --- | --- | --- | --- |
+| fit-foundation | — | Dispatcher | DONE | Pusty klon istniejącego repozytorium, role, walidacja OpenSpec i TOML, odczyt arkuszy i 15 nowych edytowalnych widoków Figma. |
+| figma-file-title | foundation | Dispatcher | BLOCKED | Plansze i widoczny branding noszą nazwę Fit. Zapisane uprawnienie przeglądarki blokuje dostęp do `figma.com` potrzebny do zmiany tytułu pliku. |
+| google-data | foundation | Dispatcher, Integration | DONE | Rozdzielone role, testowy OAuth, odczyt kontrolny i ponowienie zapisu po 503 w Playwright. |
+| recipe-book | google-data | Dispatcher | DONE | Katalog, porcje, gotowanie i utrwalona lista zakupów przeszły Playwright. |
+| nutrition-diary | google-data, book | Developer, Dispatcher | DONE | Snapshoty, cele, wpisy i szablony zweryfikowane w Vitest i Playwright. |
+| workout-tracking | google-data | Integration, UI Developer, Dispatcher | DONE | Ręczne zakończenie, jedna sesja dziennie, odmierzanie serii oraz zamiennik w testach syntetycznych. |
+| training-management | workout-tracking | UI Developer, Dispatcher | DONE | Zachowanie identyfikatorów, formuł i archiwum w Vitest. Ekrany planu, historii i progresji w Playwright. |
+| body-weight | google-data | Dispatcher | DONE | Jeden pomiar na datę, średnia siedmiu kolejnych pomiarów i sześć zakresów zweryfikowane w Vitest i Playwright. |
+| pwa-quality | wszystkie | Dispatcher | DONE | Build i lint poprawne. Vitest 15/15, Playwright 21/21 na trzech rozmiarach Edge, w tym powłoka offline. Zrzuty demonstracyjne w lokalnym katalogu `artifacts/qa`. |
+| fit-windows | pwa-quality | Dispatcher, Integration | DONE | Samodzielny plik `Fit.exe` zawiera powłokę PWA, uruchamia lokalny serwer i okno przeglądarki w trybie aplikacji. Testy HTTP i Playwright 7/7 na serwerze z EXE. |
+| production-diary | google-data | Dispatcher | DONE | Zatwierdzony prywatny plik w folderze ChatGPT - Treningi. Odczyt potwierdził trzy nagłówki tabel, dostęp właściciela i Europe/Warsaw. |
+| production-tracker-extension | google-data | Dispatcher | DONE | Dodano i odczytano osiem zatwierdzonych nagłówków. Kontrolnie odczytano cztery formuły planu. |
+| production-oauth | dziennik, tracker | Użytkownik, Dispatcher | BLOCKED | Bezpośredni OAuth PWA sprawdzono na danych syntetycznych. Odbiór wersji mobilnej na rzeczywistych danych wymaga docelowego adresu HTTPS i dodania jego originu w Google OAuth. |
+| publication | pwa-quality | Dispatcher | BLOCKED | Statyczny artefakt `/Fit/` oraz ręczny workflow GitHub Pages przygotowano lokalnie. Build, lint, Vitest 15/15 oraz Playwright 6/6 przeszły. Wysłanie kodu do publicznego repozytorium i uruchomienie Pages wymagają osobnej zgody. |
+
+Wznów pracę w katalogu właściwego klonu. Projektowa konfiguracja Codex i nowe role zostaną wczytane w nowej sesji po otwarciu tego zaufanego katalogu. Zainstalowane lokalne ścieżki globalne, hooki RTK i ustawienia użytkownika zachowano. CLI z pakietu aplikacji raportował wersję 0.173.0-alpha.4.1.
