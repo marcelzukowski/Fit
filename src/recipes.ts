@@ -14,6 +14,7 @@ export type Recipe = {
   portionLabel: string;
   finalGrams: number | null;
   macro: Macro;
+  macroIncomplete?: boolean;
   ingredients: RecipeIngredient[];
   steps: Step[];
   image?: string;

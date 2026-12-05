@@ -7,6 +7,7 @@ import {
   type Macro, type MealEntry, parseNumber, type QuickMealTemplate, resizeEntry, restoreEntry, scaleIngredients, scaleMacro,
   sumMacros, warsawDate, warsawTime,
 } from './nutrition';
+import { ProductPicker } from './ProductPicker';
 import { useFit } from './state';
 import { dateLabel, Empty, macroLabels, MacroTiles, macroUnit, MacrosInline, MenuLink, num, PageHeader, searchKey, shiftDate } from './ui';
 
@@ -59,15 +60,6 @@ function MacroFields({ macro, onChange }: { macro: Macro; onChange: (value: Macr
     setValues({ ...values, [key]: raw });
     onChange({ ...macro, [key]: parseNumber(raw) });
   }} /></label>)}</div>;
-}
-
-function ProductPicker({ onPick, onClose, products }: { onPick: (ingredient: Ingredient) => void; onClose: () => void; products: Ingredient[] }) {
-  const [query, setQuery] = useState('');
-  return <div className="picker flow">
-    <div className="section-heading"><h3>Baza składników</h3><button type="button" className="plain" onClick={onClose}>Zamknij</button></div>
-    <label className="search"><Search size={18} /><input type="search" autoFocus aria-label="Znajdź składnik" placeholder="Znajdź składnik" value={query} onChange={event => setQuery(event.target.value)} /></label>
-    <div className="picker-list">{products.filter(item => searchKey(item.name).includes(searchKey(query))).map(item => <button type="button" className="list-choice" key={item.id} onClick={() => onPick({ ...item })}>{item.name}<small>{num(item.basisAmount)} {item.basisUnit}</small></button>)}</div>
-  </div>;
 }
 
 function IngredientEditor({ items, original, products, change }: { items: Ingredient[]; original?: Ingredient[]; products: Ingredient[]; change: (value: Ingredient[]) => void }) {

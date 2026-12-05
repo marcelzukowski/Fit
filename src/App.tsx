@@ -2,6 +2,7 @@ import { Activity, BookOpen, CircleHelp, ClipboardList, Dumbbell, Ellipsis, Scal
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 import { DiaryPage, GoalsPage, MealPage, TemplateEdit, TemplatesPage } from './DiaryPage';
+import { RecipeEditPage } from './RecipeEditPage';
 import { Cooking, IngredientsPage, RecipeDetail, RecipesPage, ShoppingPage } from './RecipesPage';
 import { MorePage, SettingsPage } from './SettingsPage';
 import { useFit } from './state';
@@ -82,6 +83,7 @@ export function App() {
         {!ready || (data.mode === 'cloud' && cloud?.initializing) ? <Empty title="Wczytuję dane Fit…" /> : gated ? <SettingsPage key={data.mode} /> : <Routes>
           <Route path="/" element={<RecipesPage />} />
           <Route path="/przepis/:id" element={<ResetOnNavigate><RecipeDetail /></ResetOnNavigate>} />
+          <Route path="/przepis/:id/edytuj" element={<ResetOnNavigate><RecipeEditPage /></ResetOnNavigate>} />
           <Route path="/przepis/:id/gotuj" element={<ResetOnNavigate><Cooking /></ResetOnNavigate>} />
           <Route path="/skladniki" element={<IngredientsPage />} />
           <Route path="/zakupy" element={<ShoppingPage />} />

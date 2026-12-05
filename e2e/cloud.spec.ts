@@ -13,6 +13,27 @@ const encode = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base6
 const bearer = [encode({ alg: 'HS256', typ: 'JWT' }),
   encode({ sub: uid, exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' }), 'fake-signature'].join('.');
 
+const products = [
+  { id: 'rice', name: 'Ryż testowy', kcal: 300 },
+  { id: 'carrot', name: 'Marchew testowa', kcal: 50 },
+  { id: 'bean', name: 'Fasola testowa', kcal: 100 },
+  { id: 'pea', name: 'Groszek testowy', kcal: 80 },
+].map(({ id, name, kcal }) => ({
+  id, name, unit: 'g', amount: 100, basisUnit: 'g', basisAmount: 100, macro: { kcal, protein: 1, carbs: 10, fat: 0 },
+}));
+const recipe = {
+  id: 'synthetic-recipe', name: 'Przepis testowy', category: 'Obiady', description: 'Przepis do testowania edycji.',
+  batch: 1, finalGrams: 320, portionLabel: '1 porcja',
+  ingredients: products.slice(0, 3), macro: { kcal: 450, protein: 3, carbs: 30, fat: 0 },
+  steps: [{ number: 1, title: 'Krok 1', text: 'Wymieszaj składniki.' }],
+};
+const meal = {
+  id: 'saved-meal', date: '2025-01-10', time: '12:00', name: recipe.name,
+  mealType: 'Obiad', sourceType: 'recipe', recipeId: recipe.id, portions: 1,
+  original: { ingredients: recipe.ingredients, macro: recipe.macro }, ingredients: recipe.ingredients, macro: recipe.macro,
+  modified: false, createdAt: '2025-01-10T12:00:00Z', updatedAt: '2025-01-10T12:00:00Z',
+};
+
 async function open(page: Page) {
   await page.goto('./');
   await page.getByLabel('E-mail').fill(email);
@@ -25,6 +46,11 @@ async function open(page: Page) {
 test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach oraz raport ZIP', async ({ page, browser }) => {
   const sockets = new Map<WebSocketRoute, { join: string; topic: string }>();
   let state: CloudSnapshot = { revision: 1, updated_at: null, records: [
+    { kind: 'recipe', id: recipe.id, value: { index: 0.25, value: recipe } },
+    { kind: 'meal', id: meal.id, value: meal },
+    ...products.map((product, index): CloudSnapshot['records'][number] => ({
+      kind: 'product', id: product.id, value: { index, value: product },
+    })),
     { kind: 'position', id: 'synthetic-position', value: {
       id: 'synthetic-position', day: 'Trening A', weekday: '', name: 'Ćwiczenie testowe', order: 1, sets: 1, reps: '12',
       muscle: '', goal: '', rest: '', technique: '', archived: false, variants: [
@@ -159,6 +185,36 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     expect(layout).toEqual({ lines: 1, fits: true });
     await historyRow.click();
     await expect(phone.getByRole('heading', { name: 'Zapisana sesja' })).toBeVisible();
+
+    await page.goto('./#/przepis/' + recipe.id);
+    await phone.getByRole('link', { name: 'Przepisy', exact: true }).click();
+    await phone.getByRole('link', { name: /Przepis testowy/ }).click();
+    await phone.getByRole('link', { name: 'Edytuj przepis' }).click();
+    const save = phone.getByRole('button', { name: 'Zapisz przepis' });
+    await expect(save).toBeDisabled();
+    await phone.getByLabel('Ilość: Ryż testowy').fill('0');
+    await expect(save).toBeDisabled();
+    await phone.getByLabel('Ilość: Ryż testowy').fill('50,5');
+    await phone.getByRole('button', { name: 'Podmień Marchew testowa' }).click();
+    await phone.getByLabel('Znajdź składnik').fill('groszek');
+    await phone.getByRole('button', { name: /Groszek testowy/ }).click();
+    await phone.getByLabel('Ilość: Groszek testowy').fill('25');
+    await phone.getByRole('button', { name: 'Usuń Fasola testowa' }).click();
+    await phone.getByRole('button', { name: 'Dodaj składnik' }).click();
+    await phone.getByLabel('Znajdź składnik').fill('marchew');
+    await phone.getByRole('button', { name: /Marchew testowa/ }).click();
+    await expect(save).toBeDisabled();
+    await phone.getByLabel('Ilość: Marchew testowa').fill('40');
+    await expect(phone.getByText('191,5', { exact: false }).first()).toBeVisible();
+    await phone.screenshot({ path: test.info().outputPath('edytor-przepisu.png'), fullPage: true });
+    await save.click();
+    await expect(phone.getByRole('heading', { name: recipe.name })).toBeVisible();
+    await expect(page.getByText(/50,5 g/)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('Fasola testowa', { exact: true })).toHaveCount(0);
+    expect(state.records.find(record => record.id === recipe.id)).toMatchObject({ value: {
+      index: 0.25, value: { macro: { kcal: 191.5 }, finalGrams: null },
+    } });
+    expect(state.records.find(record => record.id === meal.id)?.value).toEqual(meal);
   } finally {
     await other.close();
   }

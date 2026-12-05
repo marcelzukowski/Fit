@@ -1,6 +1,6 @@
 import { applyDiary, type Diary, type DiaryOperation } from './diary';
 import { demoBook, demoDiary, demoTracker } from './demo';
-import type { Book } from './recipes';
+import type { Book, Recipe, RecipeIngredient } from './recipes';
 import type { Settings } from './sheets';
 import { isPlan, type Tracker, type TrackerOperation, type Workout } from './tracker';
 
@@ -58,6 +58,7 @@ export type Fit = {
   prepareIdentity: () => void;
   useMode: (mode: Workspace['mode']) => Promise<void>;
   update: (patch: Partial<Workspace>, expected?: Pick<Workspace, 'workout'>) => Promise<void>;
+  editRecipe?: (expected: Recipe, ingredients: RecipeIngredient[]) => Promise<boolean>;
   draft: (key: string, value: unknown) => Promise<void>;
   connect: (draft: Settings, writable: boolean) => Promise<void>;
   refresh: (bookOnly?: boolean) => Promise<void>;

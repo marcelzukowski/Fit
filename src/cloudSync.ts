@@ -11,8 +11,9 @@ export type CloudStore = {
 };
 
 const empty = (): CloudCache => ({ snapshot: { revision: 0, updated_at: null, records: [] }, queue: [], verified: false });
-const view = (cache: CloudCache) => decodeCloud(cache.conflict ? cache.snapshot.records :
-  applyCloudRecords(cache.snapshot.records, cache.queue.flatMap(item => item.edits.map(edit => edit.change))));
+const visibleRecords = (cache: CloudCache) => cache.conflict || !cache.queue.length ? cache.snapshot.records :
+  applyCloudRecords(cache.snapshot.records, cache.queue.flatMap(item => item.edits.map(edit => edit.change)));
+const view = (cache: CloudCache) => decodeCloud(visibleRecords(cache));
 
 export class CloudSync {
   private cache = empty();
@@ -51,8 +52,9 @@ export class CloudSync {
     await this.commit(cache => {
       if (cache.conflict) throw new Error('Rozwiąż konflikt zapisu w ustawieniach Fit.');
       if (initial && (cache.snapshot.revision || cache.queue.length)) throw new Error('Baza Fit zawiera już dane.');
-      const current = view(cache);
-      const edits = diffCloud(current, update(current));
+      const records = visibleRecords(cache);
+      const current = decodeCloud(records);
+      const edits = diffCloud(records, current, update(current));
       return edits.length ? { ...cache, queue: [...cache.queue, { id: crypto.randomUUID(), edits, initial }] } : cache;
     });
     void this.sync();

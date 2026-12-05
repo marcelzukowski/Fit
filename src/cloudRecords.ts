@@ -1,5 +1,6 @@
 import type { Diary } from './diary';
-import type { Book } from './recipes';
+import { applyRecipeIngredients } from './recipeEdit';
+import type { Book, Recipe, RecipeIngredient } from './recipes';
 import { isPlan, type Tracker } from './tracker';
 import { applyDemo, makeWorkspace, type PendingPayload, type Workspace } from './workspace';
 
@@ -22,6 +23,15 @@ function canonical(value: unknown): string {
   });
 }
 export const cloudEqual = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+
+export function updateBookRecipe(book: Book, expected: Recipe, ingredients: RecipeIngredient[]): Book {
+  const current = book.recipes.find(recipe => recipe.id === expected.id);
+  if (!current || !cloudEqual(current, expected)) {
+    throw new Error('Przepis zmienił się na innym urządzeniu. Wróć do szczegółów i otwórz aktualny przepis.');
+  }
+  const updated = applyRecipeIngredients(current, ingredients);
+  return updated === current ? book : { ...book, recipes: book.recipes.map(recipe => recipe === current ? updated : recipe) };
+}
 
 export function cloudData(workspace: Workspace): CloudData {
   const { book, diary, tracker, workout, favorites, shopping, drafts, keepAwake } = workspace;
@@ -85,15 +95,26 @@ export function decodeCloud(records: CloudRecord[]): CloudData {
   };
 }
 
-export function diffCloud(before: CloudData, after: CloudData): RecordEdit[] {
+export function diffCloud(records: CloudRecord[], before: CloudData, after: CloudData): RecordEdit[] {
   const previous = new Map(encodeCloud(before).map(record => [key(record), record]));
+  const stored = new Map(records.map(record => [key(record), record.value]));
   const edits: RecordEdit[] = [];
   for (const record of encodeCloud(after)) {
-    const old = previous.get(key(record));
-    previous.delete(key(record));
-    if (!old || !cloudEqual(old.value, record.value)) edits.push({ change: record, previous: old?.value });
+    const recordKey = key(record);
+    const old = previous.get(recordKey);
+    previous.delete(recordKey);
+    if (old && cloudEqual(old.value, record.value)) continue;
+    const persisted = stored.get(recordKey);
+    let change = record;
+    if ((record.kind === 'recipe' || record.kind === 'product') && old && persisted) {
+      const next = record.value as Ordered<Json>;
+      if ((old.value as Ordered<Json>).index === next.index) {
+        change = { ...record, value: { ...next, index: (persisted as Ordered<Json>).index } };
+      }
+    }
+    edits.push({ change, previous: persisted });
   }
-  for (const { kind, id, value } of previous.values()) edits.push({ change: { kind, id, remove: true }, previous: value });
+  for (const record of previous.values()) edits.push({ change: { kind: record.kind, id: record.id, remove: true }, previous: stored.get(key(record)) });
   return edits;
 }
 

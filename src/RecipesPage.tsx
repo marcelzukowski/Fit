@@ -1,4 +1,4 @@
-import { BookOpen, ChefHat, Heart, ListChecks, RotateCw, Search, ShoppingBasket, SlidersHorizontal, X } from 'lucide-react';
+import { BookOpen, ChefHat, Heart, ListChecks, Pencil, RotateCw, Search, ShoppingBasket, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { macroKeys, parseNumber, scaleMacro, shoppingList } from './nutrition';
@@ -94,14 +94,17 @@ export function RecipesPage() {
 
 export function RecipeDetail() {
   const { id } = useParams();
-  const { data, update } = useFit();
+  const { data, update, editRecipe } = useFit();
   const navigate = useNavigate();
   const recipe = data.book.recipes.find(item => item.id === id);
   const [portions, setPortions] = useState(recipe?.batch ?? 1);
   const [checked, setChecked] = useState<number[]>([]);
   if (!recipe) return <><PageHeader title="Przepis" back={{ to: '/', label: 'Przepisy' }} /><Empty title="Przepis jest niedostępny" /></>;
   return <>
-    <PageHeader title={recipe.name} description={recipe.category} back={{ to: '/', label: 'Przepisy' }} actions={<Favorite id={recipe.id} />} />
+    <PageHeader title={recipe.name} description={recipe.category} back={{ to: '/', label: 'Przepisy' }} actions={<>
+      {editRecipe && <Link className="button secondary" to={'/przepis/' + encodeURIComponent(recipe.id) + '/edytuj'}><Pencil size={17} /> Edytuj przepis</Link>}
+      <Favorite id={recipe.id} />
+    </>} />
     <div className="detail-grid">
       <section className="flow">
         {recipe.image && <img className="detail-photo" src={recipe.image} alt="" />}
@@ -109,6 +112,7 @@ export function RecipeDetail() {
         <div className="panel flow"><div className="section-heading"><h2>Przygotowywane porcje</h2><Stepper label="Liczba porcji" value={portions} onChange={setPortions} /></div>
           <MacroTiles value={scaleMacro(recipe.macro, portions)} />
           <div className="muted">Na porcję <MacrosInline value={recipe.macro} /></div>
+          {recipe.macroIncomplete && <p className="muted">Makro obejmuje składniki z dostępnymi wartościami.</p>}
           {recipe.finalGrams != null && <div className="muted">Na 100 g <MacrosInline value={scaleMacro(recipe.macro, recipe.batch * 100 / recipe.finalGrams)} /></div>}
         </div>
         <div className="panel flow"><h2>Składniki</h2>{recipe.ingredients.map((item, index) => <label className="check-row" key={index}>

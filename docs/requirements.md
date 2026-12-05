@@ -14,6 +14,7 @@ Fit jest polskojęzyczną aplikacją dla jednej osoby. Działa jako PWA na telef
 - Tryb gotowania pokazuje kolejne kroki i udokumentowane przypisania składników. Lista zakupów sumuje id produktu z zgodnymi jednostkami.
 - Dziennik według Europe/Warsaw obejmuje przepisy, produkty, wpisy ręczne, własne posiłki i szablony. Pozwala edytować i usuwać historię oraz określać niezależne cele obowiązujące od daty.
 - Wpis przechowuje niezależne snapshoty. Można modyfikować skład, jednostki z wiarygodnym przelicznikiem i zjedzone porcje oraz przywracać oryginał. Braki w makro pozostają jawne. Aktualizacja książki albo szablonu nie przelicza historii.
+- W gotowym przepisie można zmienić ilość składnika oraz dodać, usunąć lub podmienić składnik. Podgląd pokazuje makro jednej porcji, a zapis synchronizuje zmiany w prywatnej książce.
 
 ## Trening i waga
 
