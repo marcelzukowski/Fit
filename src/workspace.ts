@@ -2,7 +2,9 @@ import { applyDiary, type Diary, type DiaryOperation } from './diary';
 import { demoBook, demoDiary, demoTracker } from './demo';
 import type { Book, Recipe, RecipeIngredient } from './recipes';
 import type { Settings } from './sheets';
-import { isPlan, type Tracker, type TrackerOperation, type Workout } from './tracker';
+import { isPlan, type Position, type Tracker, type TrackerOperation, type Variant, type Workout } from './tracker';
+
+export type WorkoutVariantChange = { expectedWorkout: Workout; workout: Workout; expectedPosition: Position; variant: Variant };
 
 export type CloudControls = {
   signedIn: boolean;
@@ -59,6 +61,7 @@ export type Fit = {
   useMode: (mode: Workspace['mode']) => Promise<void>;
   update: (patch: Partial<Workspace>, expected?: Pick<Workspace, 'workout'>) => Promise<void>;
   editRecipe?: (expected: Recipe, ingredients: RecipeIngredient[]) => Promise<boolean>;
+  changeWorkoutVariant?: (change: WorkoutVariantChange) => Promise<boolean>;
   draft: (key: string, value: unknown) => Promise<void>;
   connect: (draft: Settings, writable: boolean) => Promise<void>;
   refresh: (bookOnly?: boolean) => Promise<void>;
@@ -89,12 +92,15 @@ export function applyDemo(state: Workspace, payload: PendingPayload): Partial<Wo
       if (!result) continue;
       const variant = pos.variants.find(item => item.id === result.variantId);
       if (!variant) throw new Error('Brak wariantu w pozycji.');
-      if (!result.sets.length || result.sets.length > 4) throw new Error('Zapisz od jednej do czterech serii.');
+      if (!result.sets.length || result.sets.length > 4 || result.sets.some(set => set.done === false)) {
+        throw new Error('Potwierdź wszystkie serie przed zapisem.');
+      }
+      const sets = result.sets.map(({ kg, reps, rir, note }) => ({ kg, reps, rir, ...(note ? { note } : {}) }));
       tracker.history.push({ number: ++number, date: w.date, sessionId: w.id, mode: 'Plan', day: w.day, variantId: variant.id,
         result: result.sets.map(set => (set.kg == null ? variant.loadType : set.kg + ' kg') + ' × ' + set.reps).join(' / '),
-        loadType: variant.loadType, sets: result.sets, settings: result.settings, notes: result.notes, status: 'OK' });
+        loadType: variant.loadType, sets, settings: result.settings, notes: result.notes, status: 'OK' });
       const current = tracker.positions.find(item => item.id === pos.id);
-      if (current && !current.variants.some(item => item.id === variant.id)) current.variants = pos.variants;
+      if (current && !current.variants.some(item => item.id === variant.id)) current.variants.push(variant);
     }
     if (!tracker.history.some(item => item.sessionId === w.id)) throw new Error('Wymagane jest jedno wykonane ćwiczenie.');
   }

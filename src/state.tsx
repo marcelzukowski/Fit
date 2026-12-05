@@ -4,7 +4,7 @@ import { loadLocal, saveLocal } from './local';
 import { GoogleError, googleToken, loadIdentity, readBook, readTracker, type Settings, sheetsClient, sourceIds, type Sources, type Token } from './sheets';
 import { parseTracker, trackerChanges, type TrackerOperation } from './tracker';
 import { CloudFitProvider, cloudClient } from './cloudProvider';
-import { updateBookRecipe } from './cloudRecords';
+import { updateBookRecipe, updateWorkoutVariant } from './cloudRecords';
 import { applyDemo, makeWorkspace as make, message, type Fit, type Pending, type Status, type Workspace } from './workspace';
 
 export type { Workspace } from './workspace';
@@ -151,6 +151,10 @@ function LegacyFitProvider({ children }: { children: ReactNode }) {
         await persist(state => ({ book: updateBookRecipe(state.book, expected, ingredients) }));
         return true;
       } catch { return false; }
+    } : undefined,
+    changeWorkoutVariant: data.mode === 'demo' ? async change => {
+      try { await persist(state => updateWorkoutVariant(state, change)); return true; }
+      catch { return false; }
     } : undefined,
     useMode: async mode => {
       if (mode === 'cloud' || current.current.mode === mode || cloudBusy.current) return;

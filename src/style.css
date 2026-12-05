@@ -16,6 +16,7 @@
   --shadow: 0 2px 6px #173d3109;
 }
 * { box-sizing: border-box; }
+html { touch-action: pan-x pan-y; }
 body { margin: 0; min-width: 280px; }
 a { color: var(--green); text-underline-offset: .22em; }
 a:hover { text-decoration-thickness: 2px; }
@@ -197,6 +198,18 @@ td, th { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
 .workout-layout { display: grid; align-items: start; grid-template-columns: minmax(0, .66fr) minmax(0, 1.4fr); gap: 16px; }
 .workout-map { position: sticky; top: 16px; }
 .workout-layout section { scroll-margin: 15px; }
+.workout-exercise-header > div, .workout-set-summary > span { min-width: 0; overflow-wrap: anywhere; }
+.workout-exercise-header > button { flex-shrink: 0; }
+.workout-complete, .workout-set-done { background: var(--green-soft); }
+.workout-exercise-summary { gap: 6px; }
+.workout-result-text { color: var(--green-deep); overflow-wrap: anywhere; }
+.workout-suggestion { background: var(--green-soft); border-radius: 12px; padding: 12px 14px; gap: 6px; overflow-wrap: anywhere; }
+.workout-suggestion a { align-self: flex-start; font-weight: 650; }
+.workout-set-edit, .workout-variant-form { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.workout-set-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr)); gap: 10px; }
+.workout-number { min-width: 0; display: grid; gap: 5px; }
+.workout-number-control { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 4px; }
+.workout-number-control input { text-align: center; padding-inline: 3px; font-variant-numeric: tabular-nums; }
 .progress-chart { width: 100%; max-height: 270px; color: var(--green); }
 .line-item.flow { align-items: stretch; }
 .line-item > summary { margin-bottom: 4px; }
@@ -214,6 +227,7 @@ td, th { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
   .recipe-layout { grid-template-columns: minmax(0, .95fr) minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
+  input, select, textarea { font-size: 16px; }
   .app { display: block; }
   .sidebar { position: fixed; z-index: 10; inset: auto 0 0; height: auto; border-right: 0; border-top: 1px solid var(--line); padding: 0 6px env(safe-area-inset-bottom); background: #fff; }
   .sidebar .brand { display: none; }

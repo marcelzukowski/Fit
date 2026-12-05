@@ -23,6 +23,19 @@ describe('tracker parser and sparse operations', () => {
     expect(tracker.positions.map(p => p.variants.map(v => v.id))).toEqual([['v1'], ['v2']]);
   });
 
+  it('groups descriptive A/B rows for one legacy slot without grouping unrelated exercise names', () => {
+    const raw = fixture();
+    raw.plan[7] = [...raw.plan[7]];
+    raw.plan[7][0] = 'A';
+    raw.plan[7][1] = 'Poniedziałek';
+    raw.plan.push(['A', 'Poniedziałek', 1, 'Rozpiętki', '', 3, '10', 'v3']);
+    raw.variants.push(['v3', 'AKTYWNY', 'Rozpiętki', '', 'A', 'Plan']);
+    const tracker = parseTracker(raw);
+    expect(tracker.positions.map(position => [position.id, position.variants.map(item => item.id)])).toEqual([
+      ['position:A:v1', ['v1', 'v2']], ['position:A:v3', ['v3']],
+    ]);
+  });
+
   it('rejects a second plan workout on the same date even with another plan', () => {
     const raw = fixture();
     raw.history = rows(historyHeaders, [1, '2026-12-01', 'old', 'Plan', 'A', 'v1', '=FORMULA', 'kg']);

@@ -30,6 +30,16 @@ export function App() {
   const cooking = !gated && loc.pathname.endsWith('/gotuj');
   const [worker, setWorker] = useState<ServiceWorker | null>(null);
   useEffect(() => {
+    // Safari can allow pinch zoom even when the viewport asks for a fixed scale.
+    const preventZoom = (event: Event) => event.preventDefault();
+    document.addEventListener('gesturestart', preventZoom, { passive: false });
+    document.addEventListener('gesturechange', preventZoom, { passive: false });
+    return () => {
+      document.removeEventListener('gesturestart', preventZoom);
+      document.removeEventListener('gesturechange', preventZoom);
+    };
+  }, []);
+  useEffect(() => {
     window.scrollTo(0, 0);
   }, [loc.pathname]);
   useEffect(() => {

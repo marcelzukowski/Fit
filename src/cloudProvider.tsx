@@ -1,6 +1,6 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { applyCloudOperation, cloudData, cloudEqual, updateBookRecipe, type CloudData, type CloudSnapshot } from './cloudRecords';
+import { applyCloudOperation, cloudData, cloudEqual, updateBookRecipe, updateWorkoutVariant, type CloudData, type CloudSnapshot } from './cloudRecords';
 import { CloudSync, type CloudCache } from './cloudSync';
 import { downloadCloudReport, readCloudImport } from './cloudTransfer';
 import { loadLocal, updateLocal } from './local';
@@ -207,6 +207,7 @@ function CloudWorkspace({ client, uid, authLoading, authStatus, online, signIn, 
     data, ready: true, online, authorization: signedIn ? 'write' : 'none', identityReady: false, identityError: '', prepareIdentity: () => {},
     status: authStatus ?? (connectionError ? { kind: 'error', text: connectionError } : status),
     editRecipe: (expected, ingredients) => perform(current => ({ ...current, book: updateBookRecipe(current.book, expected, ingredients) })),
+    changeWorkoutVariant: change => perform(current => ({ ...current, ...updateWorkoutVariant(current, change) })),
     useMode: empty, update, draft: async (id, value) => { await perform(current => ({ ...current, drafts: { ...current.drafts, [id]: value } })); },
     connect: empty, refresh, submit, send: async () => { await refresh(); return true; }, discard: empty, clear: empty,
   });

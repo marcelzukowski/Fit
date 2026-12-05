@@ -1,29 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, ChevronDown, Plus, Save, SkipForward, Trash2 } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ChevronDown, Plus, Save, Trash2 } from 'lucide-react';
 import { parseNumber, warsawDate } from './nutrition';
 import { useFit } from './state';
 import { type HistoryEntry, type Position, type SetResult, type Variant, type Workout, isPlan, strengthProgress } from './tracker';
 import { dateLabel, Empty, num, PageHeader, searchKey } from './ui';
+import { nextVariantLabel, WorkoutSession } from './WorkoutSession';
+import { createWorkoutResult, suggestWorkout } from './workoutPlan';
 
 const weekdayNames = ['Niedziela', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota'];
 const todayWarsaw = warsawDate;
 const dayWarsaw = () => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', weekday: 'long' }).format(new Date());
 const planDays = (positions: Position[]) => [...new Set(positions.filter(p => !p.archived).map(p => p.day))];
 const activePositions = (positions: Position[], day: string) => positions.filter(p => p.day === day && !p.archived).sort((a, b) => a.order - b.order);
-const createResult = (position: Position): NonNullable<Workout['results'][string]> => ({
-  variantId: position.variants.find(v => v.status === 'active')?.id ?? '', sets: [], settings: position.variants.find(v => v.status === 'active')?.settings ?? '', notes: '',
-});
 const clone = <T,>(value: T): T => structuredClone(value);
 const input = (label: string, value: string | number, onChange: (value: string) => void, props: Record<string, unknown> = {}) => <label className="field">{label}<input value={value} onChange={event => onChange(event.target.value)} {...props} /></label>;
 const muscles = ['Klatka piersiowa', 'Plecy', 'Barki', 'Ramiona', 'Nogi', 'Brzuch', 'Całe ciało'];
-const draftVariant = { name: '', muscle: '', goal: '', equipment: '', settings: '', technique: '', loadType: 'kg', increment: '' };
-const nextLabel = (variants: Variant[]) => {
-  for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
-    if (!variants.some(item => item.label === letter || item.label.startsWith('Wariant ' + letter))) return letter;
-  }
-  return String(variants.length + 1);
-};
 
 export function TrainingPage() {
   const { data, update } = useFit();
@@ -40,7 +32,10 @@ export function TrainingPage() {
     if (todayDone || todayQueued) return;
     const same = data.workout?.date === todayWarsaw() && data.workout.day === target;
     const scheduledPositions = activePositions(data.tracker.positions, target);
-    const workout: Workout = same ? data.workout! : { id: crypto.randomUUID(), date: todayWarsaw(), day: target, positions: scheduledPositions, results: Object.fromEntries(scheduledPositions.map(p => [p.id, createResult(p)])) };
+    const date = todayWarsaw();
+    const history = data.tracker.history.filter(item => !item.date || item.date < date);
+    const workout: Workout = same ? data.workout! : { id: crypto.randomUUID(), date, day: target, positions: scheduledPositions,
+      results: Object.fromEntries(scheduledPositions.map(position => [position.id, createWorkoutResult(position, history)])) };
     if (!same) {
       try { await update({ workout }); } catch { return; }
     }
@@ -79,102 +74,11 @@ function SetEditor({ sets, onChange, loadType }: { sets: SetResult[]; onChange: 
 
 export function SessionPage() {
   const { id = '' } = useParams();
-  const { data, update, submit, status } = useFit();
-  const navigate = useNavigate();
-  const [working, setWorking] = useState<Workout>();
-  const workout = data.workout?.id === id ? working ?? data.workout : undefined;
-  const [confirm, setConfirm] = useState(false);
-  const [replacement, setReplacement] = useState(draftVariant);
-  const [replacementFor, setReplacementFor] = useState('');
-  const [compatible, setCompatible] = useState(false);
-  const [message, setMessage] = useState('');
-  if (!workout) {
-    const records = data.tracker.history.filter(h => h.sessionId === id);
-    return <><PageHeader title="Zapisana sesja" back={{ to: '/historia', label: 'Historia' }} />{records.length ? <HistorySession entries={records} editable /> : <Empty title="Nie znaleziono sesji" />}</>;
-  }
-  const updateWorkout = (next: Workout) => {
-    setWorking(next);
-    void update({ workout: next }, { workout }).catch(() => undefined).finally(() => {
-      if (data.mode === 'cloud') setWorking(current => current === next ? undefined : current);
-    });
-  };
-  const setPositionResult = (positionId: string, value: NonNullable<Workout['results'][string]> | null) => updateWorkout({ ...workout, results: { ...workout.results, [positionId]: value } });
-  const queued = data.pending.some(item => item.role === 'tracker' && item.operation.kind === 'workout' && item.operation.workout.id === id);
-  const complete = (pos: Position) => {
-    const result = workout.results[pos.id], variant = pos.variants.find(item => item.id === result?.variantId);
-    return !!result && !!variant && result.sets.length > 0 && result.sets.length <= 4 && result.sets.every(s =>
-      Number.isInteger(s.reps) && s.reps > 0 && (s.kg == null ? variant.loadType === 'BW' : s.kg >= 0) && (s.rir == null || s.rir >= 0 && s.rir <= 10));
-  };
-  const completed = workout.positions.filter(complete);
-  const incomplete = workout.positions.filter(p => workout.results[p.id] !== null && !complete(p));
-  const ready = !incomplete.length && completed.length > 0 && !queued;
-  const finish = async () => {
-    setMessage('');
-    if (!ready) { setMessage('Uzupełnij każdą pozycję lub ją pomiń. Zapis wymaga co najmniej jednego ćwiczenia i poprawnych serii.'); return; }
-    const ok = await submit({ role: 'tracker', operation: { kind: 'workout', workout } });
-    if (ok) { setConfirm(false); navigate('/historia'); }
-  };
-  const original = workout.positions.find(item => item.id === replacementFor);
-  const duplicate = original?.variants.find(item => item.status === 'active' && searchKey(item.name) === searchKey(replacement.name.trim()));
-  const addReplacement = async () => {
-    if (!original || !replacement.name.trim() || !compatible) return;
-    const alternatives = original.variants.map(item => item.label ? item : { ...item, label: 'A' });
-    const increment = parseNumber(replacement.increment);
-    if (replacement.increment.trim() && (increment == null || increment <= 0)) { setMessage('Podaj dodatni skok obciążenia.'); return; }
-    if (workout.results[original.id]?.sets.length && !window.confirm('Zmiana wariantu wyczyści serie tej pozycji. Kontynuować?')) return;
-    const variant: Variant = duplicate ?? { id: crypto.randomUUID(), positionId: original.id, status: 'active', label: nextLabel(alternatives),
-      name: replacement.name.trim(), settings: replacement.settings, equipment: replacement.equipment, technique: replacement.technique,
-      loadType: replacement.loadType, increment, notes: [replacement.muscle || original.muscle, replacement.goal || original.goal].filter(Boolean).join(' · ') };
-    const variants = duplicate ? original.variants : [...alternatives, variant];
-    updateWorkout({ ...workout, positions: workout.positions.map(item => item.id === original.id ? { ...item, variants } : item),
-      results: { ...workout.results, [original.id]: { ...createResult(original), variantId: variant.id, settings: variant.settings } } });
-    setReplacement(draftVariant); setReplacementFor(''); setCompatible(false);
-    setMessage(duplicate ? 'Wybrano istniejący wariant.' : 'Dodano roboczy wariant. Do planu trafi po zapisie wykonanej sesji.');
-  };
-  if (queued) return <><PageHeader title="Sesja oczekuje na zapis" back={{ to: '/trening', label: 'Trening' }} /><Link className="button primary" to="/ustawienia">Otwórz kolejkę zapisów</Link></>;
-  return <>
-    <PageHeader title={confirm ? 'Potwierdź trening' : workout.day} description={dateLabel(workout.date)} back={{ to: '/trening', label: 'Trening' }} actions={!confirm && <button className="button primary" type="button" onClick={() => setConfirm(true)}>Podsumowanie</button>} />
-    {confirm ? <section className="panel flow"><h2>Podsumowanie sesji</h2><div className="list">{workout.positions.map(position => <div className="line-item" key={position.id}><strong>{position.name}</strong><span className="status">{complete(position) ? 'Wykonano' : workout.results[position.id] === null ? 'Pominięto' : 'Do uzupełnienia'}</span><span>{workout.results[position.id]?.sets.length ?? 0} serii</span></div>)}</div>
-      {!!incomplete.length && <button className="button secondary" onClick={() => updateWorkout({ ...workout, results: { ...workout.results, ...Object.fromEntries(incomplete.map(item => [item.id, null])) } })}>Pomiń pozostałe pozycje</button>}
-      {message && <p role="alert" className="status">{message}</p>}<div className="row"><button className="button secondary" onClick={() => setConfirm(false)}>Wróć do edycji</button><button className="button primary" disabled={!ready || status?.kind === 'busy'} onClick={() => void finish()}><Check size={16} /> Zakończ trening</button></div></section> : <>
-      <div className="status info" role="status">Wykonane pozycje: {completed.length} z {workout.positions.length}</div>
-      <div className="workout-layout">
-        <aside className="panel flow workout-map" aria-label="Pozycje sesji"><h2>Pozycje planu</h2>{workout.positions.map(position => <button key={position.id}
-          className="list-choice" onClick={() => document.getElementById('workout-' + position.id)?.scrollIntoView({ block: 'start' })}>
-          <span>{position.name}</span><small>{complete(position) ? 'Wykonano' : workout.results[position.id] === null ? 'Pominięto' : 'Do zrobienia'}</small>
-        </button>)}</aside>
-        <div className="flow">
-      {workout.positions.map(position => {
-        const result = workout.results[position.id];
-        const variants = position.variants.filter(v => v.status === 'active');
-        return <section className="panel flow" id={'workout-' + position.id} key={position.id}><div className="section-heading"><div><span className="chip">{position.order}</span><h2>{position.name}</h2><p className="muted">{position.sets} serii · {position.reps} powt. · przerwa {position.rest || '—'}</p></div><button className="button secondary" type="button" onClick={() => setPositionResult(position.id, result ? null : createResult(position))}><SkipForward size={15} />{result ? 'Pomiń' : 'Wznów pozycję'}</button></div>
-          {result && <><label className="field">Wariant<select value={result.variantId} onChange={event => {
-            const selected = variants.find(v => v.id === event.target.value);
-            if (selected && (!result.sets.length || window.confirm('Zmiana wariantu wyczyści serie tej pozycji. Kontynuować?'))) {
-              setPositionResult(position.id, { variantId: selected.id, settings: selected.settings, sets: [], notes: '' });
-            }
-          }}>{variants.map(v => <option key={v.id} value={v.id}>{v.label ? `${v.label} · ` : ''}{v.name}</option>)}</select></label>
-            <div className="flow">{variants.map(variant => { const last = data.tracker.history.filter(item => isPlan(item.mode) && item.variantId === variant.id).at(-1); return <div key={variant.id} className="line-item"><span>{variant.label || variant.name}: {last?.result || 'Brak wcześniejszego wyniku'}</span><Link to={'/progres/' + encodeURIComponent(variant.id)}>Progres</Link></div>; })}</div>
-            <p className="muted">{variants.find(v => v.id === result.variantId)?.technique || position.technique}</p>
-            <p className="muted">{strengthProgress(data.tracker.history, result.variantId, position).recommendation}</p>
-            <SetEditor key={result.variantId} sets={result.sets} onChange={sets => setPositionResult(position.id, { ...result, sets })} loadType={variants.find(v => v.id === result.variantId)?.loadType || 'kg'} />
-            <div className="field-grid">{input('Ustawienia', result.settings, value => setPositionResult(position.id, { ...result, settings: value }))}<label className="field">Notatki<textarea value={result.notes} onChange={event => setPositionResult(position.id, { ...result, notes: event.target.value })} /></label></div>
-          </>}
-        </section>;
-      })}
-      </div></div>
-      <section className="panel flow"><h2>Dodaj zamiennik</h2>
-        <label>Pozycja planu<select value={replacementFor} onChange={e => { setReplacementFor(e.target.value); setCompatible(false); }}><option value="">Wybierz pozycję</option>{workout.positions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        {original && <><div className="field-grid">{(Object.keys(replacement) as Array<keyof typeof replacement>).filter(key => key !== 'loadType').map(key => {
-          const labels = { name: 'Nazwa zamiennika', muscle: 'Partia mięśniowa', goal: 'Cel lub rodzaj ruchu', equipment: 'Sprzęt', settings: 'Ustawienia', technique: 'Wskazówki', increment: 'Skok ciężaru (kg)' };
-          return <div key={key}>{input(labels[key], replacement[key], value => setReplacement({ ...replacement, [key]: value }), key === 'increment' ? { inputMode: 'decimal' } : {})}</div>;
-        })}<label>Typ obciążenia<select value={replacement.loadType} onChange={e => setReplacement({ ...replacement, loadType: e.target.value })}><option>kg</option><option>BW</option><option>BW + kg</option></select></label></div>
-        <label className="inline"><input type="checkbox" checked={compatible} onChange={e => setCompatible(e.target.checked)} /> Potwierdzam zgodność z celem pozycji</label>
-        <button className="button secondary" disabled={!replacement.name.trim() || !compatible} onClick={() => void addReplacement()}><Plus size={16} /> {duplicate ? 'Użyj istniejącego wariantu' : 'Dodaj wersję roboczą'}</button></>}
-      </section>
-      {message && <p role="status" className="status">{message}</p>}{status?.kind === 'error' && <p role="alert" className="status">{status.text}</p>}
-    </>}
-  </>;
+  const { data } = useFit();
+  if (data.workout?.id === id) return <WorkoutSession key={id} saved={data.workout} />;
+  const records = data.tracker.history.filter(item => item.sessionId === id);
+  return <><PageHeader title="Zapisana sesja" back={{ to: '/historia', label: 'Historia' }} />
+    {records.length ? <HistorySession entries={records} editable /> : <Empty title="Nie znaleziono sesji" />}</>;
 }
 
 function HistorySession({ entries, editable = false }: { entries: HistoryEntry[]; editable?: boolean }) {
@@ -222,7 +126,7 @@ export function PlanPage() {
   const [drafts, setDrafts] = useState(stored ?? {});
   const [notice, setNotice] = useState('');
   const [duringSave, setDuringSave] = useState(false);
-  const positions = data.tracker.positions;
+  const positions = data.tracker.positions.filter(item => !item.archived || item.variants.length);
   const position = drafts[selected]?.next ?? positions.find(p => p.id === selected);
   const storeDraft = (next: typeof drafts) => { setDrafts(next); void draft('plan', Object.keys(next).length ? next : undefined).catch(() => undefined); };
   const change = (patch: Partial<Position>) => {
@@ -256,9 +160,8 @@ export function PlanPage() {
         {input('Serie', String(position.sets), value => change({ sets: parseNumber(value) ?? position.sets }), { type: 'number', min: 1, max: 4 })}
         {input('Powtórzenia', position.reps, value => change({ reps: value }))}{input('Przerwa', position.rest, value => change({ rest: value }))}{input('Technika', position.technique, value => change({ technique: value }))}
       </div><div className="row"><strong>Warianty ćwiczenia</strong><button className="button secondary" onClick={() => {
-        if (!window.confirm('Czy zamiennik będzie realizował cel tej pozycji?')) return;
         const existing = variants.map(variant => variant.label ? variant : { ...variant, label: 'A' });
-        change({ variants: [...existing, { id: crypto.randomUUID(), positionId: position.id, label: nextLabel(existing), name: 'Nowy wariant', status: 'active', equipment: '', settings: '', technique: '', loadType: 'kg', increment: null }] });
+        change({ variants: [...existing, { id: crypto.randomUUID(), positionId: position.id, label: nextVariantLabel(existing), name: 'Nowy wariant', status: 'active', equipment: '', settings: '', technique: '', loadType: 'kg', increment: null }] });
       }}><Plus size={15} /> Dodaj wariant</button></div>
         <div className="list">{variants.map(v => <details className="line-item" key={v.id}><summary><span className="chip">{v.label}</span> {v.name} <span className="muted">{v.status === 'active' ? 'Aktywny' : 'Archiwalny'}</span><ChevronDown size={16} /></summary><div className="field-grid">
           {input('Nazwa wariantu', v.name, value => updateVariant(v.id, { name: value }))}{input('Etykieta', v.label, value => updateVariant(v.id, { label: value }))}{input('Sprzęt', v.equipment, value => updateVariant(v.id, { equipment: value }))}{input('Ustawienia', v.settings, value => updateVariant(v.id, { settings: value }))}{input('Rodzaj obciążenia', v.loadType, value => updateVariant(v.id, { loadType: value }))}{input('Przyrost', v.increment == null ? '' : String(v.increment), value => updateVariant(v.id, { increment: value === '' ? null : parseNumber(value) }), { inputMode: 'decimal' })}
@@ -273,6 +176,11 @@ export function PlanPage() {
 export function ProgressPage() {
   const { id = '' } = useParams();
   const { data } = useFit();
+  const { state } = useLocation();
+  const workout = data.workout;
+  const back = workout && state?.workoutId === workout.id
+    ? { to: '/trening/' + encodeURIComponent(workout.id), label: 'Sesja treningowa' }
+    : { to: '/trening', label: 'Trening' };
   const positions = data.tracker.positions;
   const variants = positions.flatMap(position => position.variants.map(variant => ({ position, variant })));
   const [variantId, setVariantId] = useState(id || variants[0]?.variant.id || '');
@@ -287,10 +195,10 @@ export function ProgressPage() {
   const coordinates = plotted.map(point => [span ? 22 + (Date.parse(point.date!) - start) / span * 408 : 226,
     133 - ((point[metric] ?? min) - min) / Math.max(1, max - min) * 113]);
   const points = coordinates.map(point => point.join(',')).join(' ');
-  return <><PageHeader title="Postęp siłowy" description="Wyniki są rozdzielone według wariantu ćwiczenia." back={{ to: '/trening', label: 'Trening' }} /><section className="panel flow"><label className="field">Ćwiczenie i wariant<select value={selected?.variant.id ?? ''} onChange={e => setVariantId(e.target.value)}>{variants.map(({ position, variant }) => <option key={variant.id} value={variant.id}>{position.name} · {variant.label} {variant.name}</option>)}</select></label>
+  return <><PageHeader title="Postęp siłowy" description="Wyniki są rozdzielone według wariantu ćwiczenia." back={back} /><section className="panel flow"><label className="field">Ćwiczenie i wariant<select value={selected?.variant.id ?? ''} onChange={e => setVariantId(e.target.value)}>{variants.map(({ position, variant }) => <option key={variant.id} value={variant.id}>{position.name} · {variant.label} {variant.name}</option>)}</select></label>
     {!selected || !series.length ? <Empty title="Brak danych dla tego wariantu"><p>Postęp pojawi się po zapisaniu pierwszej sesji.</p></Empty> : <>
       <div className="line-item"><span>Wykonania: {series.length}</span><strong>Najlepszy ciężar: {num(series.reduce<number | null>((value, point) => point.bestKg == null ? value : Math.max(value ?? point.bestKg, point.bestKg), null))} kg</strong></div>
-      <p className="muted">{progress?.recommendation}</p><div className="chips"><button className="chip" aria-pressed={metric === 'bestKg'} onClick={() => setMetric('bestKg')}>Ciężar roboczy</button><button className="chip" aria-pressed={metric === 'bestReps'} onClick={() => setMetric('bestReps')}>Suma powtórzeń</button></div>
+      <p className="muted">{suggestWorkout(data.tracker.history, selected.position, selected.variant).text}</p><div className="chips"><button className="chip" aria-pressed={metric === 'bestKg'} onClick={() => setMetric('bestKg')}>Ciężar roboczy</button><button className="chip" aria-pressed={metric === 'bestReps'} onClick={() => setMetric('bestReps')}>Suma powtórzeń</button></div>
       {plotted.length ? <div className="panel flow"><svg viewBox="0 0 452 160" role="img" aria-label={metric === 'bestKg' ? 'Maksymalny ciężar roboczy w czasie' : 'Suma powtórzeń w czasie'} className="progress-chart">
         <path d="M22 133H430" stroke="#b6c8b7" /><polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         {coordinates.map(([x, y], i) => <circle key={plotted[i].number} cx={x} cy={y} r="3" fill="currentColor"><title>{dateLabel(plotted[i].date)}: {num(plotted[i][metric])}</title></circle>)}</svg></div> : <Empty title="Brak pomiarów dla tego przebiegu" />}

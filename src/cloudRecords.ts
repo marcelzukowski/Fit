@@ -2,7 +2,7 @@ import type { Diary } from './diary';
 import { applyRecipeIngredients } from './recipeEdit';
 import type { Book, Recipe, RecipeIngredient } from './recipes';
 import { isPlan, type Tracker } from './tracker';
-import { applyDemo, makeWorkspace, type PendingPayload, type Workspace } from './workspace';
+import { applyDemo, makeWorkspace, type PendingPayload, type Workspace, type WorkoutVariantChange } from './workspace';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type CloudData = Pick<Workspace, 'book' | 'diary' | 'tracker' | 'workout' | 'favorites' | 'shopping' | 'drafts' | 'keepAwake'>;
@@ -23,6 +23,22 @@ function canonical(value: unknown): string {
   });
 }
 export const cloudEqual = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+
+export function updateWorkoutVariant(current: Pick<Workspace, 'tracker' | 'workout'>, change: WorkoutVariantChange) {
+  const { expectedWorkout, workout, expectedPosition, variant } = change;
+  const position = current.tracker.positions.find(item => item.id === expectedPosition.id);
+  if (!position || !cloudEqual(position, expectedPosition) || !cloudEqual(current.workout, expectedWorkout)) {
+    throw new Error('Trening lub plan zmienił się na innym ekranie. Otwórz aktualne dane.');
+  }
+  if (!variant.name.trim() || variant.positionId !== position.id || workout.id !== expectedWorkout.id) {
+    throw new Error('Nie można zapisać wariantu dla tej pozycji.');
+  }
+  const variants = position.variants.some(item => item.id === variant.id)
+    ? position.variants.map(item => item.id === variant.id ? variant : item)
+    : [...position.variants, variant];
+  return { workout, tracker: { ...current.tracker, positions: current.tracker.positions.map(item =>
+    item.id === position.id ? { ...position, variants } : item) } };
+}
 
 export function updateBookRecipe(book: Book, expected: Recipe, ingredients: RecipeIngredient[]): Book {
   const current = book.recipes.find(recipe => recipe.id === expected.id);

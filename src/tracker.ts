@@ -1,5 +1,5 @@
 export type Cell = string | number | boolean | null;
-export type SetResult = { kg: number | null; reps: number; rir: number | null; note?: string };
+export type SetResult = { kg: number | null; reps: number; rir: number | null; note?: string; done?: boolean };
 export type Variant = {
   id: string; positionId: string; label: string; name: string; status: 'active' | 'archived';
   equipment: string; settings: string; technique: string; loadType: string; increment: number | null; notes?: string;
@@ -130,7 +130,14 @@ export function parseTracker(raw: TrackerRaw): Tracker {
     const id = explicit || 'position:' + day + ':' + primary;
     const ids = new Set([primary, ...idsFrom(raw.planFormulas[index]?.[9]), ...idsFrom(raw.planFormulas[index]?.[10])]);
     if (extendedVariants) for (const [variantId, variant] of variants) if (text(variant[11]) === id) ids.add(variantId);
-    const shared = explicit ? groups.get(id) : [...groups.values()].find(group => text(group.row[0]) === day && [...ids].some(variantId => group.ids.has(variantId)));
+    const order = number(row[2]);
+    const shared = explicit ? groups.get(id) : [...groups.values()].find(group => {
+      if (text(group.row[0]) !== day) return false;
+      if ([...ids].some(variantId => group.ids.has(variantId))) return true;
+      // The legacy grid can represent A/B as two rows with the same plan position.
+      return !(extendedPlan && text(group.row[13])) && order !== null && order === number(group.row[2]) &&
+        text(group.row[1]) === text(row[1]) && text(group.row[3]).toLocaleLowerCase('pl-PL') === text(row[3]).toLocaleLowerCase('pl-PL');
+    });
     if (shared) for (const variantId of ids) shared.ids.add(variantId);
     else groups.set(id, { row, index, ids });
   }
