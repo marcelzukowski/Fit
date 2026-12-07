@@ -236,7 +236,7 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
           const variant = variantFor(position, result);
           const done = complete(position), compact = (done || result === null) && expanded !== position.id;
           const proposed = suggestWorkout(history, position, variant);
-          const canApplySuggestion = !!variant && !!proposed.last && result?.sets.some((set, index) => {
+          const canApplySuggestion = !!variant && result?.sets.some((set, index) => {
             const suggestion = proposed.sets[index];
             return suggestion && !isWorkoutSetDone(set, variant) && (set.kg !== suggestion.kg || set.reps !== suggestion.reps);
           });
@@ -268,7 +268,7 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
               {variant && <>
                 <div className="workout-suggestion flow"><strong>Propozycja na dziś</strong><p>{proposed.text}</p>
                   {proposed.last && <p className="muted">Poprzednio{proposed.last.date ? ` (${dateLabel(proposed.last.date)})` : ''}: {summary(proposed.last.sets)}</p>}
-                  {canApplySuggestion && <button className="button secondary" type="button" onClick={() => setResult(position.id, {
+                  {proposed.last && <button className="button secondary" type="button" disabled={!canApplySuggestion} onClick={() => setResult(position.id, {
                     ...result, sets: result.sets.map((set, index) => isWorkoutSetDone(set, variant) ? set : proposed.sets[index] ?? set),
                   })}>Wstaw propozycję do niepotwierdzonych serii</button>}
                   <Link to={'/progres/' + encodeURIComponent(variant.id)} state={{ workoutId: workout.id }}>Zobacz progres</Link>
