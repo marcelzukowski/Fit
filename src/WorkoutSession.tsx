@@ -1,11 +1,11 @@
 import { Check, ChevronDown, ChevronUp, Minus, Plus } from 'lucide-react';
-import { type ChangeEvent, useId, useState } from 'react';
+import { type ChangeEvent, type PointerEvent, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { parseNumber } from './nutrition';
 import { useFit } from './state';
 import type { HistoryEntry, Position, SetResult, Variant, Workout } from './tracker';
 import { dateLabel, num, PageHeader, searchKey } from './ui';
-import { createWorkoutResult, currentWorkoutPositions, isWorkoutSetDone, isWorkoutSetReady, suggestWorkout, workoutPlannedSetCount, type WorkoutResult } from './workoutPlan';
+import { createWorkoutResult, currentWorkoutPositions, isWorkoutSetDone, isWorkoutSetReady, suggestWorkout, variantDisplayName, withoutVariantLetter, workoutPlannedSetCount, type WorkoutResult } from './workoutPlan';
 
 export function nextVariantLabel(variants: Variant[]) {
   const taken = new Set(variants.map((item, index) => item.label.replace(/^Wariant\s+/i, '') || (index === 0 ? 'A' : '')));
@@ -50,6 +50,10 @@ function WorkoutSet({ index, total, set, variant, stepKg, draft, confirm }: {
   };
   const changed = current.kg !== set.kg || current.reps !== set.reps;
   const label = 'Potwierdź serię ' + (index + 1);
+  const keepInputFocused = (event: PointerEvent<HTMLButtonElement>) => {
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && active.form === event.currentTarget.form) event.preventDefault();
+  };
   const adjust = (key: 'kg' | 'reps', direction: number) => {
     const step = key === 'kg' ? stepKg : 1;
     const value = Math.max(0, Math.round(((current[key] ?? 0) + step * direction) * 1000) / 1000);
@@ -62,7 +66,7 @@ function WorkoutSet({ index, total, set, variant, stepKg, draft, confirm }: {
     return <div className="workout-number">
       <label htmlFor={fieldId + '-' + key}>{label}</label>
       <div className="workout-number-control">
-        <button className="icon-btn" type="button" aria-label={'Zmniejsz ' + label} onClick={() => adjust(key, -1)}><Minus size={16} /></button>
+        <button className="icon-btn" type="button" aria-label={'Zmniejsz ' + label} onPointerDown={keepInputFocused} onClick={() => adjust(key, -1)}><Minus size={16} /></button>
         <input id={fieldId + '-' + key} aria-label={label} inputMode={kg ? 'decimal' : 'numeric'}
           value={raw ?? numericText(kg ? set.kg : set.reps || null)} onChange={event => {
             if (kg) setKgText(event.target.value); else setRepsText(event.target.value);
@@ -72,7 +76,7 @@ function WorkoutSet({ index, total, set, variant, stepKg, draft, confirm }: {
             setKgText(undefined);
             setRepsText(undefined);
           }} />
-        <button className="icon-btn" type="button" aria-label={'Zwiększ ' + label} onClick={() => adjust(key, 1)}><Plus size={16} /></button>
+        <button className="icon-btn" type="button" aria-label={'Zwiększ ' + label} onPointerDown={keepInputFocused} onClick={() => adjust(key, 1)}><Plus size={16} /></button>
       </div>
     </div>;
   };
@@ -99,7 +103,7 @@ function WorkoutText({ label, value, change, multiline = false }: {
 function VariantForm({ variant, position, rename, cancel, save }: {
   variant?: Variant; position: Position; rename: boolean; cancel: () => void; save: (variant: Variant) => Promise<boolean>;
 }) {
-  const [name, setName] = useState(rename ? variant?.name ?? '' : '');
+  const [name, setName] = useState(rename ? withoutVariantLetter(variant?.name ?? '') : '');
   const [settings, setSettings] = useState('');
   const [loadType, setLoadType] = useState(variant?.loadType || 'kg');
   const [increment, setIncrement] = useState(variant?.increment == null ? '' : numericText(variant.increment));
@@ -239,7 +243,7 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
           return <section className={'panel flow' + (done && compact ? ' workout-complete' : '')} id={'workout-' + position.id} key={position.id}>
             <div className="section-heading workout-exercise-header">
               <div><h2>{position.name}</h2>
-                <p className="muted">{compact ? variant?.name ?? 'Pominięto' : `${workoutPlannedSetCount(position)} serii · ${position.reps} powt. · przerwa ${position.rest || '—'}`}</p>
+                <p className="muted">{compact ? variant ? variantDisplayName(position, variant) : 'Pominięto' : `${workoutPlannedSetCount(position)} serii · ${position.reps} powt. · przerwa ${position.rest || '—'}`}</p>
               </div>
               {result === null ? <button className="button secondary" type="button" onClick={() => setResult(position.id, createWorkoutResult(position, history))}>Wznów pozycję</button>
                 : done ? <button className="button secondary" type="button" aria-expanded={!compact} onClick={() => setExpanded(compact ? position.id : undefined)}>
@@ -254,7 +258,7 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
                 const next = position.variants.find(item => item.id === event.target.value);
                 if (next && next.id !== result.variantId) switchVariant(position, next);
               }}>{!variant && <option value="">Wybierz wariant</option>}{position.variants.filter(item => item.status === 'active' || item.id === result.variantId).map(item =>
-                <option key={item.id} value={item.id}>{item.label ? item.label + ' · ' : ''}{item.name}</option>)}</select></label>
+                <option key={item.id} value={item.id}>{variantDisplayName(position, item)}</option>)}</select></label>
               {changeWorkoutVariant && <div className="row">
                 <button className="plain" type="button" onClick={() => setVariantEditor({ id: position.id, rename: false })}>Nowy wariant</button>
                 {variant && <button className="plain" type="button" onClick={() => setVariantEditor({ id: position.id, rename: true })}>Zmień nazwę</button>}

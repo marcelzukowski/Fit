@@ -27,6 +27,7 @@ export function App() {
   const loc = useLocation();
   const gated = data.mode === 'cloud' && (!cloud?.signedIn || cloud.initializing);
   const pendingCount = data.mode === 'cloud' ? cloud?.pendingCount ?? 0 : data.pending.length;
+  const activeWorkout = !gated && !!data.workout && loc.pathname === '/trening/' + encodeURIComponent(data.workout.id);
   const cooking = !gated && loc.pathname.endsWith('/gotuj');
   const [worker, setWorker] = useState<ServiceWorker | null>(null);
   useEffect(() => {
@@ -78,7 +79,7 @@ export function App() {
         <div className="top-actions">
           <Link className={'connection ' + (!online ? 'offline' : '')} to="/ustawienia">
             {!online ? <WifiOff size={16} /> : <i aria-hidden="true" />}
-            {!online ? 'Offline' : data.mode === 'demo' ? 'Tryb demo' : data.mode === 'cloud' ? gated ? 'Połącz konto' : cloud?.live ? 'Synchronizacja na żywo' : 'Fit w chmurze' : authorization === 'none' ? 'Połącz Google' : 'Google Sheets'}
+            {activeWorkout && pendingCount > 0 ? `${pendingCount} do zapisu` : !online ? 'Offline' : data.mode === 'demo' ? 'Tryb demo' : data.mode === 'cloud' ? gated ? 'Połącz konto' : cloud?.live ? 'Synchronizacja na żywo' : 'Fit w chmurze' : authorization === 'none' ? 'Połącz Google' : 'Google Sheets'}
           </Link>
           <Link className="icon-btn help" to="/ustawienia" aria-label="Ustawienia i stan połączenia"><CircleHelp size={20} /></Link>
         </div>
@@ -88,7 +89,7 @@ export function App() {
           sessionStorage.setItem('fit-refresh', 'yes');
           worker.postMessage({ type: 'FIT_ACTIVATE' });
         }}>Zaktualizuj</button></div>}
-        {pendingCount > 0 && <div className="status info row"><span>{pendingCount} {pendingCount === 1 ? 'zapis oczekuje' : 'zapisów oczekuje'}</span><Link to="/ustawienia">Sprawdź kolejkę</Link></div>}
+        {pendingCount > 0 && !activeWorkout && <div className="status info row"><span>{pendingCount} {pendingCount === 1 ? 'zapis oczekuje' : 'zapisów oczekuje'}</span><Link to="/ustawienia">Sprawdź kolejkę</Link></div>}
         {status && <div className={'status ' + status.kind} role={status.kind === 'error' ? 'alert' : 'status'}>{status.text}</div>}
         {!ready || (data.mode === 'cloud' && cloud?.initializing) ? <Empty title="Wczytuję dane Fit…" /> : gated ? <SettingsPage key={data.mode} /> : <Routes>
           <Route path="/" element={<RecipesPage />} />

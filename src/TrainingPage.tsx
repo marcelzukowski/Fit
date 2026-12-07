@@ -6,7 +6,7 @@ import { useFit } from './state';
 import { type HistoryEntry, type Position, type SetResult, type Variant, type Workout, isPlan, strengthProgress } from './tracker';
 import { dateLabel, Empty, num, PageHeader, searchKey } from './ui';
 import { nextVariantLabel, WorkoutSession } from './WorkoutSession';
-import { createWorkoutResult, suggestWorkout } from './workoutPlan';
+import { createWorkoutResult, suggestWorkout, variantDisplayName } from './workoutPlan';
 
 const weekdayNames = ['Niedziela', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota'];
 const todayWarsaw = warsawDate;
@@ -93,12 +93,11 @@ function HistorySession({ entries, editable = false }: { entries: HistoryEntry[]
     }
     setEditing(false);
   };
-  const variant = (id: string) => data.tracker.positions.flatMap(p => p.variants).find(v => v.id === id);
   return <section className="panel flow">{editable && <div className="row"><strong>{entries[0]?.day} · {dateLabel(entries[0]?.date)}</strong>{entries.every(entry => isPlan(entry.mode)) && <button className="button secondary" onClick={() => {
     if (editing) { void save(); return; }
     setRows(entries.map(clone)); setOriginal(entries); setEditing(true);
   }}>{editing ? <><Save size={16} /> Zapisz korekty</> : 'Popraw zapis'}</button>}</div>}
-    {(editing ? rows : entries).map((entry, rowIndex) => <div className="line-item flow" key={entry.number}><div><strong>{variant(entry.variantId)?.name ?? (entry.variantId || 'Ćwiczenie archiwalne')}</strong><span className="chip">{entry.mode === 'Freestyle' ? 'Freestyle' : entry.day}</span></div><p>{entry.sets.map((set, index) => `S${index + 1}: ${set.kg == null ? entry.loadType : num(set.kg)} × ${set.reps}${set.rir == null ? '' : ` · RIR ${num(set.rir)}`}${set.note ? ' · ' + set.note : ''}`).join(' / ') || entry.result}</p>
+    {(editing ? rows : entries).map((entry, rowIndex) => <div className="line-item flow" key={entry.number}><div><strong>{variantName(data.tracker.positions, entry.variantId) ?? (entry.variantId || 'Ćwiczenie archiwalne')}</strong><span className="chip">{entry.mode === 'Freestyle' ? 'Freestyle' : entry.day}</span></div><p>{entry.sets.map((set, index) => `S${index + 1}: ${set.kg == null ? entry.loadType : num(set.kg)} × ${set.reps}${set.rir == null ? '' : ` · RIR ${num(set.rir)}`}${set.note ? ' · ' + set.note : ''}`).join(' / ') || entry.result}</p>
       {editing && <><SetEditor sets={entry.sets} onChange={sets => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, sets } : item))} loadType={entry.loadType} /><label className="field">Ustawienia<input value={entry.settings} onChange={e => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, settings: e.target.value } : item))} /></label><label className="field">Notatki<textarea value={entry.notes} onChange={e => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, notes: e.target.value } : item))} /></label></>}</div>)}
   </section>;
 }
@@ -117,7 +116,11 @@ export function HistoryPage() {
     {!sessions.size ? <Empty title="Brak pasujących wpisów" /> : <div className="list">{[...sessions].map(([id, group]) => <Link className="line-item training-history-row" to={'/historia/' + encodeURIComponent(id)} key={id}><div><strong>{group[0].day || 'Sesja'} · {dateLabel(group[0].date)}</strong><p className="muted">{group.length} {group.length === 1 ? 'ćwiczenie' : group.length < 5 ? 'ćwiczenia' : 'ćwiczeń'} · {group.map(h => variantName(data.tracker.positions, h.variantId) ?? h.variantId).join(', ')}</p></div><span className="button secondary">Szczegóły</span></Link>)}</div>}</section></>;
 }
 
-function variantName(positions: Position[], id: string) { return positions.flatMap(p => p.variants).find(v => v.id === id)?.name; }
+function variantName(positions: Position[], id: string) {
+  const position = positions.find(item => item.variants.some(variant => variant.id === id));
+  const variant = position?.variants.find(item => item.id === id);
+  return position && variant ? variantDisplayName(position, variant) : undefined;
+}
 
 export function PlanPage() {
   const { data, submit, draft, status } = useFit();
@@ -147,7 +150,7 @@ export function PlanPage() {
   };
   const addPositionDraft = () => {
     const positionId = crypto.randomUUID();
-    const fresh: Position = { id: positionId, day: positions[0]?.day ?? 'Nowy plan', weekday: weekdayNames[1], order: positions.length + 1, name: 'Nowe ćwiczenie', muscle: '', goal: '', sets: 3, reps: '8–12', rest: '90 s', technique: '', archived: false, variants: [{ id: crypto.randomUUID(), positionId, label: 'A', name: 'Wariant A', status: 'active', equipment: '', settings: '', technique: '', loadType: 'kg', increment: 2.5 }] };
+    const fresh: Position = { id: positionId, day: positions[0]?.day ?? 'Nowy plan', weekday: weekdayNames[1], order: positions.length + 1, name: 'Nowe ćwiczenie', muscle: '', goal: '', sets: 3, reps: '8–12', rest: '90 s', technique: '', archived: false, variants: [{ id: crypto.randomUUID(), positionId, label: 'A', name: 'Nowy wariant', status: 'active', equipment: '', settings: '', technique: '', loadType: 'kg', increment: 2.5 }] };
     storeDraft({ ...drafts, [positionId]: { next: fresh, expected: null } }); setSelected(positionId); setNotice('');
   };
   return <><PageHeader title="Plan treningowy" description="Edytuj pozycje, harmonogram i warianty." back={{ to: '/trening', label: 'Trening' }} actions={<button className="button secondary" onClick={addPositionDraft}><Plus size={16} /> Dodaj pozycję</button>} />
@@ -163,8 +166,8 @@ export function PlanPage() {
         const existing = variants.map(variant => variant.label ? variant : { ...variant, label: 'A' });
         change({ variants: [...existing, { id: crypto.randomUUID(), positionId: position.id, label: nextVariantLabel(existing), name: 'Nowy wariant', status: 'active', equipment: '', settings: '', technique: '', loadType: 'kg', increment: null }] });
       }}><Plus size={15} /> Dodaj wariant</button></div>
-        <div className="list">{variants.map(v => <details className="line-item" key={v.id}><summary><span className="chip">{v.label}</span> {v.name} <span className="muted">{v.status === 'active' ? 'Aktywny' : 'Archiwalny'}</span><ChevronDown size={16} /></summary><div className="field-grid">
-          {input('Nazwa wariantu', v.name, value => updateVariant(v.id, { name: value }))}{input('Etykieta', v.label, value => updateVariant(v.id, { label: value }))}{input('Sprzęt', v.equipment, value => updateVariant(v.id, { equipment: value }))}{input('Ustawienia', v.settings, value => updateVariant(v.id, { settings: value }))}{input('Rodzaj obciążenia', v.loadType, value => updateVariant(v.id, { loadType: value }))}{input('Przyrost', v.increment == null ? '' : String(v.increment), value => updateVariant(v.id, { increment: value === '' ? null : parseNumber(value) }), { inputMode: 'decimal' })}
+        <div className="list">{variants.map(v => <details className="line-item" key={v.id}><summary>{variantDisplayName(position, v)} <span className="muted">{v.status === 'active' ? 'Aktywny' : 'Archiwalny'}</span><ChevronDown size={16} /></summary><div className="field-grid">
+          {input('Nazwa wariantu', v.name, value => updateVariant(v.id, { name: value }))}{input('Sprzęt', v.equipment, value => updateVariant(v.id, { equipment: value }))}{input('Ustawienia', v.settings, value => updateVariant(v.id, { settings: value }))}{input('Rodzaj obciążenia', v.loadType, value => updateVariant(v.id, { loadType: value }))}{input('Przyrost', v.increment == null ? '' : String(v.increment), value => updateVariant(v.id, { increment: value === '' ? null : parseNumber(value) }), { inputMode: 'decimal' })}
           <label className="field">Aktywność<select value={v.status} onChange={e => updateVariant(v.id, { status: e.target.value as Variant['status'] })}><option value="active">Aktywny</option><option value="archived">Archiwalny</option></select></label>{input('Technika', v.technique, value => updateVariant(v.id, { technique: value }))}{input('Notatki', v.notes ?? '', value => updateVariant(v.id, { notes: value }))}
         </div></details>)}</div><div className="row"><button className="button secondary" onClick={() => change({ archived: !position.archived })}>{position.archived ? 'Przywróć pozycję' : 'Archiwizuj pozycję'}</button>
           <button className="button primary" disabled={!drafts[position.id] || duringSave || status?.kind === 'busy'} onClick={() => void save()}><Save size={16} /> Zapisz plan</button>
@@ -195,7 +198,10 @@ export function ProgressPage() {
   const coordinates = plotted.map(point => [span ? 22 + (Date.parse(point.date!) - start) / span * 408 : 226,
     133 - ((point[metric] ?? min) - min) / Math.max(1, max - min) * 113]);
   const points = coordinates.map(point => point.join(',')).join(' ');
-  return <><PageHeader title="Postęp siłowy" description="Wyniki są rozdzielone według wariantu ćwiczenia." back={back} /><section className="panel flow"><label className="field">Ćwiczenie i wariant<select value={selected?.variant.id ?? ''} onChange={e => setVariantId(e.target.value)}>{variants.map(({ position, variant }) => <option key={variant.id} value={variant.id}>{position.name} · {variant.label} {variant.name}</option>)}</select></label>
+  return <><PageHeader title="Postęp siłowy" description="Wyniki są rozdzielone według wariantu ćwiczenia." back={back} /><section className="panel flow"><label className="field">Ćwiczenie i wariant<select value={selected?.variant.id ?? ''} onChange={e => setVariantId(e.target.value)}>{variants.map(({ position, variant }) => {
+    const name = variantDisplayName(position, variant);
+    return <option key={variant.id} value={variant.id}>{name === position.name || name.startsWith(position.name + ' · ') ? name : position.name + ' · ' + name}</option>;
+  })}</select></label>
     {!selected || !series.length ? <Empty title="Brak danych dla tego wariantu"><p>Postęp pojawi się po zapisaniu pierwszej sesji.</p></Empty> : <>
       <div className="line-item"><span>Wykonania: {series.length}</span><strong>Najlepszy ciężar: {num(series.reduce<number | null>((value, point) => point.bestKg == null ? value : Math.max(value ?? point.bestKg, point.bestKg), null))} kg</strong></div>
       <p className="muted">{suggestWorkout(data.tracker.history, selected.position, selected.variant).text}</p><div className="chips"><button className="chip" aria-pressed={metric === 'bestKg'} onClick={() => setMetric('bestKg')}>Ciężar roboczy</button><button className="chip" aria-pressed={metric === 'bestReps'} onClick={() => setMetric('bestReps')}>Suma powtórzeń</button></div>

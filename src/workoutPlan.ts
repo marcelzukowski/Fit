@@ -3,6 +3,23 @@ import { isPlan, type HistoryEntry, type Position, type SetResult, type Variant,
 export type WorkoutResult = NonNullable<Workout['results'][string]>;
 export type WorkoutSuggestion = { sets: SetResult[]; text: string; last: HistoryEntry | undefined; stepKg: number };
 
+export function withoutVariantLetter(value: string) {
+  return value.trim().replace(/^(?:wariant\s+[a-z]\b\s*[·—–:,-]?|[a-z](?:$|\s+[·—–:,-]|[·—–:,]))\s*/i, '');
+}
+
+export function variantDisplayName(position: Position, variant: Variant) {
+  const nameOf = (item: Variant) => withoutVariantLetter(item.name) || position.name;
+  const name = nameOf(variant);
+  const peers = position.variants.filter(item => nameOf(item) === name);
+  if (peers.length < 2) return name;
+  const descriptionOf = (item: Variant) => withoutVariantLetter(item.label) || item.settings.replace(/^\s*[-–—]\s*$/, '').trim();
+  const description = descriptionOf(variant);
+  const sameDescription = peers.filter(item => descriptionOf(item) === description);
+  const index = sameDescription.findIndex(item => item.id === variant.id);
+  const detail = sameDescription.length < 2 || index < 0 ? description : [description, `opcja ${index + 1}`].filter(Boolean).join(', ');
+  return detail ? name + ' · ' + detail : name;
+}
+
 const DEFAULT_STEP_KG = 2.5;
 const MAX_SET_COUNT = 4;
 

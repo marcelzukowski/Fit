@@ -209,7 +209,7 @@ td, th { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
 .workout-set-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr)); gap: 10px; }
 .workout-number { min-width: 0; display: grid; gap: 5px; }
 .workout-number-control { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 4px; }
-.workout-number-control input { text-align: center; padding-inline: 3px; font-variant-numeric: tabular-nums; }
+.workout-number-control input { text-align: center; padding-inline: 3px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .progress-chart { width: 100%; max-height: 270px; color: var(--green); }
 .line-item.flow { align-items: stretch; }
 .line-item > summary { margin-bottom: 4px; }

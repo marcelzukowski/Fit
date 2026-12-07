@@ -127,12 +127,12 @@ test('nowy wariant można zapisać i zmienić jego nazwę podczas sesji', async 
   await page.screenshot({ path: test.info().outputPath('nowy-wariant.png'), fullPage: true });
   await first.getByRole('button', { name: 'Dodaj wariant' }).click();
   const selected = first.getByRole('combobox', { name: 'Wariant', exact: true }).locator('option:checked');
-  await expect(selected).toHaveText(/C · Wiosłowanie na ławce/);
+  await expect(selected).toHaveText('Wiosłowanie na ławce');
   const id = await selected.getAttribute('value');
   await first.getByRole('button', { name: 'Zmień nazwę' }).click();
   await first.getByLabel('Nazwa wariantu').fill('Wiosłowanie hantlami na ławce');
   await first.getByRole('button', { name: 'Zapisz nazwę' }).click();
-  await expect(selected).toHaveText(/C · Wiosłowanie hantlami na ławce/);
+  await expect(selected).toHaveText('Wiosłowanie hantlami na ławce');
   await expect(selected).toHaveAttribute('value', id!);
   const sessionUrl = page.url();
   await page.goto('./#/plan');

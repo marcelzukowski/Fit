@@ -65,6 +65,7 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     })),
   ] };
   let exchanges = 0;
+  let holdWorkoutWrite: Promise<void> | undefined;
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS' };
   async function connect(context: BrowserContext) {
     await context.route(api + '/**', async route => {
@@ -84,6 +85,7 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
       if (path.pathname.endsWith('/fit_cloud_get')) { await json(state); return; }
       if (path.pathname.endsWith('/fit_cloud_apply')) {
         const { p_expected_revision: expected, p_changes: changes } = request.postDataJSON() as { p_expected_revision: number; p_changes: RecordChange[] };
+        if (changes.some(change => change.kind === 'workout')) await holdWorkoutWrite;
         if (expected !== state.revision) { await json({ applied: false, revision: state.revision, updated_at: state.updated_at }); return; }
         const keyOf = ({ kind, id }: { kind: string; id: string }) => kind + ':' + id;
         const records = new Map(state.records.map(record => [keyOf(record), record]));
@@ -154,7 +156,7 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     await phone.reload();
     await page.reload();
     await expect(phone.getByRole('button', { name: 'Podsumowanie treningu' }).last()).toBeVisible();
-    await expect(phone.getByRole('option', { name: 'B · Odzyskany wariant' })).toHaveCount(1);
+    await expect(phone.getByRole('option', { name: 'Odzyskany wariant', exact: true })).toHaveCount(1);
     await expect(phone.getByText(/Poprzednio.*35 kg × 10,5/)).toBeVisible();
     await expect(phone.getByLabel('Ciężar (kg)', { exact: true })).toHaveValue('');
     await phone.getByRole('button', { name: 'Wstaw propozycję do niepotwierdzonych serii' }).click();
@@ -184,7 +186,23 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     expect(state.records.find(record => record.id === 'synthetic-position')).toMatchObject({
       value: { variants: expect.arrayContaining([expect.objectContaining({ id: variantId, name: 'Nazwany wariant testowy' })]) },
     });
-    await page.getByLabel('Ciężar (kg)', { exact: true }).fill('27,5');
+    const load = phone.getByLabel('Ciężar (kg)', { exact: true });
+    const plus = phone.getByRole('button', { name: 'Zwiększ Ciężar (kg)', exact: true });
+    await load.scrollIntoViewIfNeeded();
+    await load.tap();
+    const scrollBefore = await phone.evaluate(() => window.scrollY);
+    await load.fill('25');
+    expect(await phone.evaluate(() => window.scrollY)).toBe(scrollBefore);
+    let releaseWorkoutWrite = () => {};
+    holdWorkoutWrite = new Promise<void>(resolve => { releaseWorkoutWrite = resolve; });
+    try {
+      await plus.tap();
+      await expect(load).toBeFocused();
+      await expect(load).toHaveValue('27,5');
+      await expect(phone.getByRole('link', { name: '1 do zapisu', exact: true })).toBeVisible();
+      expect(await phone.evaluate(() => window.scrollY)).toBe(scrollBefore);
+    } finally { releaseWorkoutWrite(); holdWorkoutWrite = undefined; }
+    await expect(page.getByLabel('Ciężar (kg)', { exact: true })).toHaveValue('27,5');
     await page.getByRole('button', { name: 'Potwierdź serię 1' }).click();
     await expect(phone.getByText(/27,5 kg × 12/)).toBeVisible({ timeout: 5000 });
     await page.getByRole('link', { name: 'Więcej', exact: true }).click();

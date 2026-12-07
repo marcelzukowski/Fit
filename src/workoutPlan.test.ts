@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryEntry, Position, SetResult, Variant, Workout } from './tracker';
-import { createWorkoutResult, currentWorkoutPositions, isWorkoutSetDone, isWorkoutSetReady, suggestWorkout, workoutPlannedSetCount } from './workoutPlan';
+import { createWorkoutResult, currentWorkoutPositions, isWorkoutSetDone, isWorkoutSetReady, suggestWorkout, variantDisplayName, workoutPlannedSetCount } from './workoutPlan';
 
 function makeVariant(overrides: Partial<Variant> = {}): Variant {
   return {
@@ -28,6 +28,17 @@ function makeHistory(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
 }
 
 describe('workout plan suggestions', () => {
+  it('shows variants without imported letters and distinguishes identical names', () => {
+    const variants = [makeVariant({ name: 'Wariant A', label: '', settings: '' }),
+      makeVariant({ id: 'variant-b', name: 'Wariant B', label: 'Wariant B — na ławce' }),
+      makeVariant({ id: 'variant-c', name: 'C · Wiosłowanie hantlami', label: 'Wariant C' })];
+    const position = makePosition(variants[0], { variants });
+    expect(variants.map(variant => variantDisplayName(position, variant))).toEqual([
+      'Wiosłowanie', 'Wiosłowanie · na ławce', 'Wiosłowanie hantlami',
+    ]);
+    expect(variantDisplayName(position, makeVariant({ name: 'T-Bar Row' }))).toBe('T-Bar Row');
+  });
+
   it('uses the last confirmed sheet result, including fractional reps, and starts on the last used active variant', () => {
     const alternative = makeVariant({ id: 'variant-b', label: 'B' });
     const position = makePosition(makeVariant(), { variants: [makeVariant(), alternative] });
