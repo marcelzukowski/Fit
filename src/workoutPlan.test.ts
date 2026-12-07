@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { HistoryEntry, Position, SetResult, Variant } from './tracker';
-import { createWorkoutResult, isWorkoutSetDone, isWorkoutSetReady, suggestWorkout, workoutPlannedSetCount } from './workoutPlan';
+import type { HistoryEntry, Position, SetResult, Variant, Workout } from './tracker';
+import { createWorkoutResult, currentWorkoutPositions, isWorkoutSetDone, isWorkoutSetReady, suggestWorkout, workoutPlannedSetCount } from './workoutPlan';
 
 function makeVariant(overrides: Partial<Variant> = {}): Variant {
   return {
@@ -28,6 +28,38 @@ function makeHistory(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
 }
 
 describe('workout plan suggestions', () => {
+  it('uses the last confirmed sheet result, including fractional reps, and starts on the last used active variant', () => {
+    const alternative = makeVariant({ id: 'variant-b', label: 'B' });
+    const position = makePosition(makeVariant(), { variants: [makeVariant(), alternative] });
+    const baseline = makeHistory({ date: null, status: 'Ostatni znany wynik; dokładna data nieustalona' });
+    const older = makeHistory({ date: '2026-10-10', status: 'Data potwierdzona' });
+    const latest = makeHistory({ number: 3, date: '2026-10-20', variantId: alternative.id, status: 'Potwierdzony',
+      sets: [10, 10, 8.5].map(reps => ({ kg: 22.5, reps, rir: null })) });
+    const newerFreestyle = makeHistory({ number: 4, date: '2026-10-21', mode: 'Freestyle' });
+    const history = [newerFreestyle, older, baseline, latest];
+
+    expect(suggestWorkout([baseline], position).last).toBe(baseline);
+    expect(suggestWorkout(history, position).last).toBe(older);
+    expect(suggestWorkout(history, position, alternative).last).toBe(latest);
+    const draft = createWorkoutResult(position, history);
+    expect(draft.variantId).toBe(alternative.id);
+    expect(draft.sets.map(set => [set.kg, set.reps])).toEqual([[22.5, 11], [22.5, 11], [22.5, 9]]);
+  });
+
+  it('offers live variants in an open workout while keeping its selected variant and series', () => {
+    const position = makePosition();
+    const variant = position.variants[0];
+    const result = createWorkoutResult(position, [makeHistory()]);
+    result.sets[0].done = true;
+    const workout: Workout = { id: 'open', date: '2026-10-20', day: 'Upper', positions: [position], results: { [position.id]: result } };
+    const added = makeVariant({ id: 'variant-b', label: 'B' });
+    const [updated] = currentWorkoutPositions(workout, [{ ...position, variants: [{ ...variant, name: 'Nowa nazwa' }, added] }]);
+    expect(updated.variants).toEqual([{ ...variant, name: 'Nowa nazwa' }, added]);
+    expect(workout.results[position.id]).toMatchObject({ variantId: variant.id, sets: [{ done: true }, { done: false }, { done: false }] });
+    const [removed] = currentWorkoutPositions(workout, [{ ...position, variants: [added] }]);
+    expect(removed.variants).toEqual([added, { ...variant, status: 'archived' }]);
+  });
+
   it('prefills the planned count from the low rep bound and leaves kg blank for a new weighted variant', () => {
     const position = makePosition(makeVariant({ increment: null }));
     const suggestion = suggestWorkout([], position);

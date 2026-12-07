@@ -45,19 +45,17 @@ async function open(page: Page) {
 
 test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach oraz raport ZIP', async ({ page, browser }) => {
   const sockets = new Map<WebSocketRoute, { join: string; topic: string }>();
+  const firstVariant = { id: 'synthetic-variant', positionId: 'synthetic-position', status: 'active', label: 'A', name: 'Ćwiczenie testowe',
+    settings: '', equipment: '', technique: '', loadType: 'kg', increment: 2.5, notes: '' };
+  const trainingPosition = { id: 'synthetic-position', day: 'Trening A', weekday: '', name: 'Ćwiczenie testowe', order: 1, sets: 1, reps: '12',
+    muscle: '', goal: '', rest: '', technique: '', archived: false, variants: [firstVariant] };
   let state: CloudSnapshot = { revision: 1, updated_at: null, records: [
     { kind: 'recipe', id: recipe.id, value: { index: 0.25, value: recipe } },
     { kind: 'meal', id: meal.id, value: meal },
     ...products.map((product, index): CloudSnapshot['records'][number] => ({
       kind: 'product', id: product.id, value: { index, value: product },
     })),
-    { kind: 'position', id: 'synthetic-position', value: {
-      id: 'synthetic-position', day: 'Trening A', weekday: '', name: 'Ćwiczenie testowe', order: 1, sets: 1, reps: '12',
-      muscle: '', goal: '', rest: '', technique: '', archived: false, variants: [
-        { id: 'synthetic-variant', positionId: 'synthetic-position', status: 'active', label: 'A', name: 'Ćwiczenie testowe',
-          settings: '', equipment: '', technique: '', loadType: 'kg', increment: 2.5, notes: '' },
-      ],
-    } },
+    { kind: 'position', id: trainingPosition.id, value: trainingPosition },
     ...Array.from({ length: 7 }, (_, index): CloudSnapshot['records'][number] => ({
       kind: 'history', id: String(index + 1), value: {
         number: index + 1, date: '2025-01-02', sessionId: 'historical-test', mode: 'Plan',
@@ -145,8 +143,23 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     await expect(phone.getByRole('link', { name: 'Wznów' })).toBeVisible({ timeout: 5000 });
     await phone.getByRole('link', { name: 'Wznów' }).click();
     await expect(phone.getByRole('button', { name: 'Podsumowanie treningu' }).last()).toBeVisible();
+    const restored = { ...firstVariant, id: 'restored-variant', label: 'B', name: 'Odzyskany wariant' };
+    state = { ...state, revision: state.revision + 1, records: [
+      ...state.records.map(record => record.kind === 'position' && record.id === trainingPosition.id
+        ? { ...record, value: { ...trainingPosition, variants: [firstVariant, restored] } } : record),
+      { kind: 'history', id: '8', value: { number: 8, date: '2025-01-03', sessionId: 'synthetic-prior-workout', mode: 'Plan',
+        day: 'Trening A', variantId: firstVariant.id, result: '35 kg × 10,5', loadType: 'kg',
+        sets: [{ kg: 35, reps: 10.5, rir: null }], notes: '', settings: '', status: 'Potwierdzony' } },
+    ] };
     await phone.reload();
+    await page.reload();
     await expect(phone.getByRole('button', { name: 'Podsumowanie treningu' }).last()).toBeVisible();
+    await expect(phone.getByRole('option', { name: 'B · Odzyskany wariant' })).toHaveCount(1);
+    await expect(phone.getByText(/Poprzednio.*35 kg × 10,5/)).toBeVisible();
+    await expect(phone.getByLabel('Ciężar (kg)', { exact: true })).toHaveValue('');
+    await phone.getByRole('button', { name: 'Wstaw propozycję do niepotwierdzonych serii' }).click();
+    await expect(phone.getByLabel('Ciężar (kg)', { exact: true })).toHaveValue('35');
+    await expect(page.getByLabel('Ciężar (kg)', { exact: true })).toHaveValue('35');
     expect(exchanges).toBe(2);
     await expect(page.getByLabel('Powtórzenia', { exact: true })).toHaveValue('12');
     await phone.setViewportSize({ width: 320, height: 720 });

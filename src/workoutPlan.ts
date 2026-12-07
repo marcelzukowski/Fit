@@ -35,16 +35,19 @@ export function isWorkoutSetDone(set: SetResult, variant: Variant): boolean {
 }
 
 function validHistoryEntry(entry: HistoryEntry, variant: Variant): boolean {
-  const status = entry.status.trim();
+  const status = entry.status.trim().toLocaleLowerCase('pl-PL');
   return isPlan(entry.mode) && entry.variantId === variant.id && entry.loadType === variant.loadType &&
-    (!status || /^ok$/i.test(status)) && entry.sets.length > 0 && entry.sets.length <= MAX_SET_COUNT &&
-    entry.sets.every(set => isWorkoutSetDone(set, variant));
+    (!status || ['ok', 'potwierdzony', 'data potwierdzona', 'ostatni znany wynik; dokładna data nieustalona'].includes(status)) &&
+    entry.sets.length > 0 && entry.sets.length <= MAX_SET_COUNT && entry.sets.every(set =>
+      set.done !== false && Number.isFinite(set.reps) && set.reps > 0 && (variant.loadType === 'BW'
+        ? set.kg == null || set.kg === 0 : set.kg != null && Number.isFinite(set.kg) && set.kg >= 0));
 }
+
+const byHistoryDate = (a: HistoryEntry, b: HistoryEntry) => (a.date ?? '').localeCompare(b.date ?? '') || a.number - b.number;
 
 function orderedHistory(history: HistoryEntry[], variant: Variant | undefined): HistoryEntry[] {
   if (!variant || !variant.id) return [];
-  return history.filter(entry => validHistoryEntry(entry, variant))
-    .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.number - b.number);
+  return history.filter(entry => validHistoryEntry(entry, variant)).sort(byHistoryDate);
 }
 
 const formatKg = (kg: number) => Math.round(kg * 100) / 100;
@@ -73,14 +76,14 @@ export function suggestWorkout(history: HistoryEntry[], position: Position, vari
   if (!range) {
     sets = Array.from({ length: setCount }, (_, index) => {
       const previous = last?.sets[index] ?? last?.sets.at(-1);
-      return { kg: previous?.kg ?? null, reps: 0, rir: null, done: false };
+      return { kg: loadType === 'BW' ? null : previous?.kg ?? null, reps: 0, rir: null, done: false };
     });
   } else if (last) {
     sets = Array.from({ length: setCount }, (_, index) => {
       const previous = last.sets[index] ?? last.sets.at(-1)!;
       return {
-        kg: increaseLoad ? formatKg(previous.kg! + stepKg) : previous.kg,
-        reps: increaseLoad ? range.low : Math.min(range.high, Math.max(range.low, previous.reps + (reachedCeiling ? 0 : repIncrease))),
+        kg: loadType === 'BW' ? null : increaseLoad ? formatKg(previous.kg! + stepKg) : previous.kg,
+        reps: increaseLoad ? range.low : Math.min(range.high, Math.max(range.low, Math.floor(previous.reps) + (reachedCeiling ? 0 : repIncrease))),
         rir: null,
         done: false,
       };
@@ -108,7 +111,9 @@ export function suggestWorkout(history: HistoryEntry[], position: Position, vari
 }
 
 export function createWorkoutResult(position: Position, history: HistoryEntry[], variant?: Variant): WorkoutResult {
-  const selected = resolveVariant(position, variant);
+  const active = position.variants.filter(item => item.status === 'active');
+  const latest = variant ? undefined : history.filter(entry => active.some(item => validHistoryEntry(entry, item))).sort(byHistoryDate).at(-1);
+  const selected = resolveVariant(position, variant ?? active.find(item => item.id === latest?.variantId));
   const suggestion = suggestWorkout(history, position, selected);
   return {
     variantId: selected?.id ?? '',
@@ -116,4 +121,18 @@ export function createWorkoutResult(position: Position, history: HistoryEntry[],
     settings: suggestion.last?.settings.trim() || selected?.settings.trim() || '',
     notes: '',
   };
+}
+
+export function currentWorkoutPositions(workout: Workout, plan: Position[]): Position[] {
+  return workout.positions.map(position => {
+    const current = plan.find(item => item.id === position.id && !item.archived);
+    if (!current) return position;
+    const variants = current.variants.map(item => {
+      const saved = position.variants.find(variant => variant.id === item.id);
+      return saved ? { ...saved, name: item.name, label: item.label, status: item.status } : item;
+    });
+    const selected = position.variants.find(item => item.id === workout.results[position.id]?.variantId);
+    if (selected && !variants.some(item => item.id === selected.id)) variants.push({ ...selected, status: 'archived' });
+    return { ...position, variants };
+  });
 }

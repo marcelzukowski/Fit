@@ -36,6 +36,22 @@ describe('tracker parser and sparse operations', () => {
     ]);
   });
 
+  it('finds active options kept only in the variants tab and includes an active primary with a blank mode', () => {
+    const raw = fixture();
+    raw.variants[6][4] = '';
+    raw.variants[6][5] = '';
+    raw.variants.push(['v3', 'AKTYWNY', 'WYCISKANIE', 'Wariant B', 'A', 'Plan'],
+      ['expired', 'HISTORYCZNY', 'Wyciskanie', 'Wariant C', 'A', 'Plan'],
+      ['free', 'AKTYWNY', 'Wyciskanie', 'Freestyle', 'A', 'Freestyle']);
+    expect(parseTracker(raw).positions.map(position => position.variants.map(item => item.id))).toEqual([['v1', 'v3'], ['v2']]);
+
+    raw.plan.push(['A', 'Poniedziałek', 2, 'Wyciskanie', '', 3, '10', 'v4']);
+    raw.variants.push(['v4', 'AKTYWNY', 'Wyciskanie', '', 'A', 'Plan']);
+    const ambiguous = parseTracker(raw);
+    expect(ambiguous.positions.map(position => position.variants.map(item => item.id))).toEqual([['v1'], ['v2'], ['v4']]);
+    expect(ambiguous.warnings).toContain('1 aktywnych wariantów bez jednoznacznego powiązania z pozycją planu.');
+  });
+
   it('rejects a second plan workout on the same date even with another plan', () => {
     const raw = fixture();
     raw.history = rows(historyHeaders, [1, '2026-12-01', 'old', 'Plan', 'A', 'v1', '=FORMULA', 'kg']);

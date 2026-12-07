@@ -5,7 +5,7 @@ import { parseNumber } from './nutrition';
 import { useFit } from './state';
 import type { HistoryEntry, Position, SetResult, Variant, Workout } from './tracker';
 import { dateLabel, num, PageHeader, searchKey } from './ui';
-import { createWorkoutResult, isWorkoutSetDone, isWorkoutSetReady, suggestWorkout, workoutPlannedSetCount, type WorkoutResult } from './workoutPlan';
+import { createWorkoutResult, currentWorkoutPositions, isWorkoutSetDone, isWorkoutSetReady, suggestWorkout, workoutPlannedSetCount, type WorkoutResult } from './workoutPlan';
 
 export function nextVariantLabel(variants: Variant[]) {
   const taken = new Set(variants.map((item, index) => item.label.replace(/^Wariant\s+/i, '') || (index === 0 ? 'A' : '')));
@@ -13,7 +13,7 @@ export function nextVariantLabel(variants: Variant[]) {
 }
 
 function summary(sets: SetResult[]) {
-  return sets.length ? sets.map(set => (set.kg === null ? '' : num(set.kg) + ' kg × ') + set.reps).join(' / ') : 'Brak potwierdzonych serii';
+  return sets.length ? sets.map(set => (set.kg === null ? '' : num(set.kg) + ' kg × ') + num(set.reps)).join(' / ') : 'Brak potwierdzonych serii';
 }
 
 function WorkoutSets({ sets, variant, stepKg, change }: {
@@ -136,7 +136,7 @@ function VariantForm({ variant, position, rename, cancel, save }: {
 
 function normalizeResult(result: WorkoutResult | null | undefined, position: Position, history: HistoryEntry[]) {
   if (result === null) return null;
-  if (!result) return createWorkoutResult(position, history);
+  if (!result || !result.variantId) return { ...createWorkoutResult(position, history), notes: result?.notes ?? '' };
   const count = workoutPlannedSetCount(position);
   if (result.sets.length >= count) return result;
   const selected = position.variants.find(item => item.id === result.variantId);
@@ -153,8 +153,9 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
   const [variantEditor, setVariantEditor] = useState<{ id: string; rename: boolean }>();
   const [message, setMessage] = useState('');
   const workout = working ?? saved;
+  const positions = currentWorkoutPositions(workout, data.tracker.positions);
   const history = data.tracker.history.filter(item => !item.date || item.date < workout.date);
-  const results = new Map(workout.positions.map(position => [position.id, normalizeResult(workout.results[position.id], position, history)]));
+  const results = new Map(positions.map(position => [position.id, normalizeResult(workout.results[position.id], position, history)]));
   const variantFor = (position: Position, result: WorkoutResult | null | undefined) => position.variants.find(item => item.id === result?.variantId);
   const complete = (position: Position) => {
     const result = results.get(position.id), variant = variantFor(position, result);
@@ -165,14 +166,14 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
     const result = results.get(position.id), variant = variantFor(position, result);
     return variant ? result?.sets.filter(set => isWorkoutSetDone(set, variant)) ?? [] : [];
   };
-  const completed = workout.positions.filter(complete);
-  const recorded = workout.positions.filter(position => confirmedSets(position).length > 0);
-  const unstarted = workout.positions.filter(position => results.get(position.id) !== null && !confirmedSets(position).length);
+  const completed = positions.filter(complete);
+  const recorded = positions.filter(position => confirmedSets(position).length > 0);
+  const unstarted = positions.filter(position => results.get(position.id) !== null && !confirmedSets(position).length);
   const updateWorkout = (next: Workout) => {
     setWorking(next);
     void update({ workout: next }, { workout }).catch(() => undefined).finally(() => setWorking(current => current === next ? undefined : current));
   };
-  const setResult = (id: string, value: WorkoutResult | null) => updateWorkout({ ...workout, results: { ...workout.results, [id]: value } });
+  const setResult = (id: string, value: WorkoutResult | null) => updateWorkout({ ...workout, positions, results: { ...workout.results, [id]: value } });
   const switchVariant = (position: Position, variant: Variant) => {
     if (confirmedSets(position).length && !window.confirm('Zmiana wariantu zastąpi wyniki tego ćwiczenia w bieżącym treningu.')) return;
     setResult(position.id, createWorkoutResult(position, history, variant));
@@ -184,13 +185,13 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
     if (!rename && confirmedSets(position).length && !window.confirm('Nowy wariant zastąpi wyniki tego ćwiczenia w bieżącym treningu.')) return false;
     const variants = rename ? position.variants.map(item => item.id === variant.id ? variant : item) : [...position.variants, variant];
     const withVariant = { ...position, variants };
-    const next = { ...workout, positions: workout.positions.map(item => item.id === position.id ? withVariant : item),
+    const next = { ...workout, positions: positions.map(item => item.id === position.id ? withVariant : item),
       results: rename ? workout.results : { ...workout.results, [position.id]: createWorkoutResult(withVariant, history, variant) } };
     return changeWorkoutVariant({ expectedWorkout: workout, workout: next, expectedPosition, variant });
   };
   const finish = async () => {
     if (unstarted.length || !recorded.length) return;
-    const finished = { ...workout, results: Object.fromEntries(workout.positions.map(position => {
+    const finished = { ...workout, positions, results: Object.fromEntries(positions.map(position => {
       const result = results.get(position.id);
       return [position.id, result ? { ...result, sets: confirmedSets(position) } : null];
     })) };
@@ -205,9 +206,9 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
   return <>
     <PageHeader title={confirm ? 'Podsumowanie treningu' : workout.day} description={dateLabel(workout.date)} back={{ to: '/trening', label: 'Trening' }}
       actions={!confirm && <button className="button secondary" type="button" onClick={review}>Podsumowanie treningu</button>} />
-    <p className="muted" role="status">Wykonane pozycje: {completed.length} z {workout.positions.length}</p>
+    <p className="muted" role="status">Wykonane pozycje: {completed.length} z {positions.length}</p>
     {confirm ? <section className="flow" id="workout-summary">
-      {workout.positions.map(position => {
+      {positions.map(position => {
         const sets = confirmedSets(position);
         return <article className={'panel flow workout-exercise-summary' + (complete(position) ? ' workout-complete' : '')} key={position.id}>
           <h2>{position.name}</h2><p>{results.get(position.id) === null ? 'Pominięto' : !sets.length ? 'Do uzupełnienia' :
@@ -221,16 +222,20 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
         onClick={() => void finish()}><Check size={16} /> Zakończ trening</button>
       <button className="button secondary" type="button" onClick={() => setConfirm(false)}>Wróć do edycji</button></div>
     </section> : <div className="workout-layout">
-      <aside className="panel flow workout-map" aria-label="Pozycje sesji"><h2>Pozycje planu</h2>{workout.positions.map(position =>
+      <aside className="panel flow workout-map" aria-label="Pozycje sesji"><h2>Pozycje planu</h2>{positions.map(position =>
         <button type="button" key={position.id} className="list-choice" onClick={() => document.getElementById('workout-' + position.id)?.scrollIntoView()}>
           <span>{position.name}</span><small>{complete(position) ? 'Wykonano' : results.get(position.id) === null ? 'Pominięto' : 'Do zrobienia'}</small>
         </button>)}</aside>
       <div className="flow">
-        {workout.positions.map(position => {
+        {positions.map(position => {
           const result = results.get(position.id);
           const variant = variantFor(position, result);
           const done = complete(position), compact = (done || result === null) && expanded !== position.id;
           const proposed = suggestWorkout(history, position, variant);
+          const canApplySuggestion = !!variant && !!proposed.last && result?.sets.some((set, index) => {
+            const suggestion = proposed.sets[index];
+            return suggestion && !isWorkoutSetDone(set, variant) && (set.kg !== suggestion.kg || set.reps !== suggestion.reps);
+          });
           return <section className={'panel flow' + (done && compact ? ' workout-complete' : '')} id={'workout-' + position.id} key={position.id}>
             <div className="section-heading workout-exercise-header">
               <div><h2>{position.name}</h2>
@@ -258,7 +263,10 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
                 cancel={() => setVariantEditor(undefined)} save={item => saveVariant(position, item, variantEditor.rename)} />}
               {variant && <>
                 <div className="workout-suggestion flow"><strong>Propozycja na dziś</strong><p>{proposed.text}</p>
-                  {proposed.last && <p className="muted">Poprzednio: {summary(proposed.last.sets)}</p>}
+                  {proposed.last && <p className="muted">Poprzednio{proposed.last.date ? ` (${dateLabel(proposed.last.date)})` : ''}: {summary(proposed.last.sets)}</p>}
+                  {canApplySuggestion && <button className="button secondary" type="button" onClick={() => setResult(position.id, {
+                    ...result, sets: result.sets.map((set, index) => isWorkoutSetDone(set, variant) ? set : proposed.sets[index] ?? set),
+                  })}>Wstaw propozycję do niepotwierdzonych serii</button>}
                   <Link to={'/progres/' + encodeURIComponent(variant.id)} state={{ workoutId: workout.id }}>Zobacz progres</Link>
                 </div>
                 <WorkoutText key={'settings-' + variant.id} label="Ustawienia" value={result.settings} change={settings => setResult(position.id, { ...result, settings })} />

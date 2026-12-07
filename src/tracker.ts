@@ -63,6 +63,7 @@ const stable = (value: unknown): string => typeof value === 'object' && value !=
   : JSON.stringify(value);
 const same = (a: unknown, b: unknown) => stable(a) === stable(b);
 const statusOf = (value: Cell) => /^(aktywny|active)$/i.test(text(value)) ? 'active' : 'archived';
+const exerciseKey = (value: Cell | undefined) => text(value).toLocaleLowerCase('pl-PL');
 const existingLoad = (history: HistoryEntry[], id: string) =>
   [...history].reverse().find(item => item.variantId === id && isPlan(item.mode) && item.loadType)?.loadType || 'kg';
 
@@ -136,10 +137,18 @@ export function parseTracker(raw: TrackerRaw): Tracker {
       if ([...ids].some(variantId => group.ids.has(variantId))) return true;
       // The legacy grid can represent A/B as two rows with the same plan position.
       return !(extendedPlan && text(group.row[13])) && order !== null && order === number(group.row[2]) &&
-        text(group.row[1]) === text(row[1]) && text(group.row[3]).toLocaleLowerCase('pl-PL') === text(row[3]).toLocaleLowerCase('pl-PL');
+        exerciseKey(group.row[1]) === exerciseKey(row[1]) && exerciseKey(group.row[3]) === exerciseKey(row[3]);
     });
     if (shared) for (const variantId of ids) shared.ids.add(variantId);
     else groups.set(id, { row, index, ids });
+  }
+  const referenced = new Set([...groups.values()].flatMap(group => [...group.ids]));
+  for (const [variantId, row] of variants) {
+    if (referenced.has(variantId) || !isPlan(text(row[5])) || statusOf(row[1]) !== 'active' ||
+      (extendedVariants && text(row[11])) || !text(row[4])) continue;
+    const matches = [...groups.values()].filter(group => exerciseKey(group.row[0]) === exerciseKey(row[4]) &&
+      exerciseKey(group.row[3]) === exerciseKey(row[2]));
+    if (matches.length === 1) matches[0].ids.add(variantId);
   }
   const linked = new Set<string>();
   const positions = [...groups].map(([id, { row, index, ids }]): Position => ({
@@ -149,7 +158,8 @@ export function parseTracker(raw: TrackerRaw): Tracker {
     variants: [...ids].flatMap((variantId): Variant[] => {
       const item = variants.get(variantId);
       if (!item) { warnings.push('Plan, wiersz ' + (index + 1) + ': brakuje powiązanego wariantu.'); return []; }
-      if (!isPlan(text(item[5]))) return [];
+      const mode = text(item[5]);
+      if (!isPlan(mode) && (mode || statusOf(item[1]) !== 'active')) return [];
       linked.add(variantId);
       return [{ id: variantId, positionId: id, label: text(item[3]), name: text(item[2]), status: statusOf(item[1]), settings: text(item[6]),
         technique: text(item[7]), notes: text(item[10]) || undefined, equipment: extendedVariants ? text(item[12]) : '',
