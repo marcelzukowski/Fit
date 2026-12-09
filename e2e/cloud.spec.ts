@@ -49,7 +49,9 @@ async function open(page: Page) {
 }
 
 test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach oraz raport ZIP', async ({ page, browser }) => {
+  test.setTimeout(60_000);
   const sockets = new Map<WebSocketRoute, { join: string; topic: string }>();
+  const savedChanges: RecordChange[][] = [];
   const firstVariant = { id: 'synthetic-variant', positionId: 'synthetic-position', status: 'active', label: 'A', name: 'Ćwiczenie testowe',
     settings: '', equipment: '', technique: '', loadType: 'kg', increment: 2.5, notes: '' };
   const trainingPosition = { id: 'synthetic-position', day: 'Trening A', weekday: '', name: 'Ćwiczenie testowe', order: 1, sets: 1, reps: '12',
@@ -93,6 +95,7 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
         const { p_expected_revision: expected, p_changes: changes } = request.postDataJSON() as { p_expected_revision: number; p_changes: RecordChange[] };
         if (changes.some(change => change.kind === 'workout')) await holdWorkoutWrite;
         if (expected !== state.revision) { await json({ applied: false, revision: state.revision, updated_at: state.updated_at }); return; }
+        savedChanges.push(changes);
         const keyOf = ({ kind, id }: { kind: string; id: string }) => kind + ':' + id;
         const records = new Map(state.records.map(record => [keyOf(record), record]));
         for (const change of changes) {
@@ -303,6 +306,67 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     await expect.poll(() => state.records.find(record => record.id === brokenMeal.id)?.value).toMatchObject({
       macro: { kcal: 455 }, original: brokenMeal.original,
     });
+
+    await page.goto('./#/skladniki');
+    await page.getByRole('button', { name: 'Dodaj składnik do bazy', exact: true }).click();
+    await page.getByLabel('Nazwa składnika').fill('Nasiona testowe');
+    await page.getByLabel('Kalorie (kcal)').fill('123');
+    await page.getByLabel('Białko (g)').fill('5');
+    await page.getByLabel('Węglowodany (g)').fill('6');
+    await page.getByLabel('Tłuszcz (g)').fill('7');
+    await page.getByRole('button', { name: 'Zapisz składnik w bazie' }).click();
+    await expect(page.getByText('Nasiona testowe', { exact: true })).toBeVisible();
+    await expect.poll(() => state.records.some(record => record.kind === 'product' && JSON.stringify(record.value).includes('Nasiona testowe'))).toBe(true);
+
+    await phone.getByRole('link', { name: 'Dodaj posiłek', exact: true }).click();
+    await expect(phone.getByRole('button', { name: 'Przepis z książki', exact: true })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Wpis ręczny', exact: true })).toHaveCount(0);
+    await phone.getByRole('button', { name: 'Pojedynczy produkt', exact: true }).click();
+    await phone.getByLabel('Znajdź składnik').fill('nasiona');
+    await phone.getByRole('button', { name: /Nasiona testowe/ }).click();
+    await expect(phone.getByRole('button', { name: 'Z bazy', exact: true })).toHaveCount(0);
+    await phone.getByLabel('Ilość: Nasiona testowe').fill('50');
+    await expect(calories).toContainText('61,5 kcal');
+    await phone.getByRole('button', { name: 'Dodaj do dziennika' }).click();
+    await expect(phone.getByRole('heading', { name: 'Nasiona testowe', exact: true })).toBeVisible();
+
+    const addOwnMeal = async (name: string) => {
+      await phone.getByRole('link', { name: 'Dodaj posiłek', exact: true }).click();
+      await phone.getByRole('button', { name: 'Własny przepis na dziś' }).click();
+      await phone.getByLabel('Nazwa', { exact: true }).fill(name);
+      await phone.getByRole('button', { name: 'Z bazy', exact: true }).click();
+      await phone.getByLabel('Znajdź składnik').fill('nasiona');
+      await phone.getByRole('button', { name: /Nasiona testowe/ }).click();
+      await expect(phone.getByRole('group', { name: 'Etapy przygotowania' })).toHaveCount(0);
+    };
+    await addOwnMeal('Jednorazowy posiłek testowy');
+    await phone.getByRole('button', { name: 'Dodaj do dziennika' }).click();
+    await expect(phone.getByRole('heading', { name: 'Jednorazowy posiłek testowy' })).toBeVisible();
+    expect(state.records.some(record => record.kind === 'recipe' && JSON.stringify(record.value).includes('Jednorazowy posiłek testowy'))).toBe(false);
+
+    const savedRecipeName = 'Przepis na dziś testowy';
+    await addOwnMeal(savedRecipeName);
+    await phone.getByLabel('Zjedzone porcje').fill('2');
+    await phone.getByLabel('Ilość: Nasiona testowe').fill('80');
+    const saveToBook = phone.getByRole('checkbox', { name: 'Zapisz też w książce przepisów' });
+    await saveToBook.click();
+    await phone.getByRole('textbox', { name: 'Krok 1', exact: true }).fill('Odmierz składnik.');
+    await phone.getByRole('button', { name: 'Dodaj krok' }).click();
+    await phone.getByRole('textbox', { name: 'Krok 2', exact: true }).fill('Wymieszaj.');
+    await saveToBook.click();
+    await expect(phone.getByRole('group', { name: 'Etapy przygotowania' })).toHaveCount(0);
+    await saveToBook.click();
+    await expect(phone.getByRole('textbox', { name: 'Krok 2', exact: true })).toHaveValue('Wymieszaj.');
+    await phone.getByRole('button', { name: 'Dodaj do dziennika' }).click();
+    await expect(phone.getByRole('heading', { name: savedRecipeName })).toBeVisible();
+    await expect.poll(() => savedChanges.some(changes => changes.some(change => change.kind === 'recipe' && JSON.stringify(change).includes(savedRecipeName)) &&
+      changes.some(change => change.kind === 'meal' && JSON.stringify(change).includes(savedRecipeName)))).toBe(true);
+    await page.goto('./#/');
+    await page.getByRole('link', { name: new RegExp(savedRecipeName) }).click();
+    await expect(page.getByRole('heading', { name: savedRecipeName })).toBeVisible();
+    await expect(page.getByText('40 g', { exact: true })).toBeVisible();
+    await expect(page.getByText('Odmierz składnik.')).toBeVisible();
+    await expect(page.getByText('Wymieszaj.')).toBeVisible();
   } finally {
     await other.close();
   }

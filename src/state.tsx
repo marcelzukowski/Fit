@@ -5,7 +5,8 @@ import { GoogleError, googleToken, loadIdentity, readBook, readTracker, type Set
 import { parseTracker, trackerChanges, type TrackerOperation } from './tracker';
 import { CloudFitProvider, cloudClient } from './cloudProvider';
 import { updateBookRecipe, updateWorkoutVariant } from './cloudRecords';
-import { applyDemo, makeWorkspace as make, message, type Fit, type Pending, type Status, type Workspace } from './workspace';
+import { addBookProduct, applyDemo, makeWorkspace as make, message, type Fit, type Pending, type Status, type Workspace } from './workspace';
+import type { Ingredient } from './nutrition';
 
 export type { Workspace } from './workspace';
 
@@ -146,6 +147,10 @@ function LegacyFitProvider({ children }: { children: ReactNode }) {
       void loadIdentity().then(client => { setOAuth(client); setIdentityError(''); }).catch(error => setIdentityError(message(error)));
     },
     update, draft, send,
+    addProduct: data.mode === 'demo' ? async (product: Ingredient) => {
+      try { await persist(state => ({ book: addBookProduct(state.book, product) })); return true; }
+      catch { return false; }
+    } : undefined,
     editRecipe: data.mode === 'demo' ? async (expected, ingredients) => {
       try {
         await persist(state => ({ book: updateBookRecipe(state.book, expected, ingredients) }));
@@ -203,6 +208,10 @@ function LegacyFitProvider({ children }: { children: ReactNode }) {
           setStatus({ kind: 'ok', text: 'Zapisano lokalnie w trybie demonstracyjnym.' });
           return true;
         } catch (error) { fail(error); return false; }
+      }
+      if (payload.role === 'diary' && payload.recipe) {
+        fail(new Error('Dodawanie do książki jest dostępne w trybie konta Fit.'));
+        return false;
       }
       const item: Pending = { ...payload, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
       try {

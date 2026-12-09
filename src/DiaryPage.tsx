@@ -4,18 +4,20 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { DiaryOperation } from './diary';
 import {
   convertIngredientAmount, dayBalance, emptyMacro, entryMacroDiscrepancy, goalForDate, ingredientMacro, macroKeys, type Ingredient,
-  type Macro, type MealEntry, parseNumber, type QuickMealTemplate, recoverMealMacro, resizeEntry, restoreEntry, scaleIngredients, scaleMacro,
+  type MealEntry, parseNumber, type QuickMealTemplate, recoverMealMacro, resizeEntry, restoreEntry, scaleIngredients, scaleMacro,
   sumIngredientMacros, warsawDate, warsawTime,
 } from './nutrition';
+import { MacroFields, ProductForm, validMacroValues } from './ProductForm';
 import { ProductPicker } from './ProductPicker';
+import type { Recipe } from './recipes';
 import { useFit } from './state';
 import { dateLabel, Empty, macroLabels, MacroTiles, macroUnit, MacrosInline, MenuLink, num, PageHeader, searchKey, shiftDate } from './ui';
 
 const types = ['Śniadanie', 'Drugie śniadanie', 'Obiad', 'Przekąska', 'Kolacja', 'Inne'];
-const validValues = (value: Macro) => macroKeys.every(key => value[key] !== null && value[key] >= 0);
 const todayOr = (date: string | null) => date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : warsawDate();
 type Selection = 'recipe' | 'product' | 'manual' | 'quick' | 'template';
-const sourceLabels: Record<Selection, string> = { recipe: 'Przepis z książki', product: 'Produkt z bazy', manual: 'Wpis ręczny', quick: 'Własny szybki posiłek', template: 'Zapisany szablon' };
+const sourceLabels: Record<Selection, string> = { recipe: 'Przepis z książki', product: 'Pojedynczy produkt', manual: 'Wpis ręczny', quick: 'Własny przepis na dziś', template: 'Zapisany szablon' };
+const mealSources: Selection[] = ['product', 'recipe', 'quick'];
 
 export function DiaryPage() {
   const { data } = useFit();
@@ -52,21 +54,14 @@ export function DiaryPage() {
   </>;
 }
 
-function MacroFields({ macro, onChange }: { macro: Macro; onChange: (value: Macro) => void }) {
-  const [values, setValues] = useState(() => Object.fromEntries(macroKeys.map(key => [key, macro[key]?.toString().replace('.', ',') ?? ''])));
-  return <div className="field-grid">{macroKeys.map(key => <label key={key}>{macroLabels[key]} ({macroUnit(key)})<input inputMode="decimal" value={values[key] ?? ''} onChange={event => {
-    const raw = event.target.value;
-    setValues({ ...values, [key]: raw });
-    onChange({ ...macro, [key]: parseNumber(raw) });
-  }} /></label>)}</div>;
-}
-
-function IngredientEditor({ items, original, products, change }: { items: Ingredient[]; original?: Ingredient[]; products: Ingredient[]; change: (value: Ingredient[]) => void }) {
+function IngredientEditor({ items, original, products, change, single = false }: { items: Ingredient[]; original?: Ingredient[]; products: Ingredient[]; change: (value: Ingredient[]) => void; single?: boolean }) {
+  const { addProduct } = useFit();
   const [picking, setPicking] = useState<number | null>(null);
-  const [custom, setCustom] = useState<Ingredient | null>(null);
+  const [custom, setCustom] = useState(false);
+  const canAdd = !single || !items.length;
   const replace = (index: number, ingredient: Ingredient | null) => change(items.flatMap((item, i) => i !== index ? [item] : ingredient ? [ingredient] : []));
   return <div className="flow">
-    <div className="section-heading"><h2>Składniki</h2><button type="button" className="button secondary" onClick={() => setPicking(-1)}><Plus size={16} /> Z bazy</button></div>
+    <div className="section-heading"><h2>{single ? 'Produkt' : 'Składniki'}</h2>{canAdd && <button type="button" className="button secondary" onClick={() => { setCustom(false); setPicking(-1); }}><Plus size={16} /> Z bazy</button>}</div>
     {items.map((item, index) => {
       const changed = !!original && !original.some(value => value.id === item.id && value.amount === item.amount && value.unit === item.unit);
       const volume = /^(ml|l)$/i.test(item.unit), mass = /^(g|kg)$/i.test(item.unit);
@@ -81,21 +76,12 @@ function IngredientEditor({ items, original, products, change }: { items: Ingred
           const unit = event.target.value;
           replace(index, { ...item, unit, amount: convertIngredientAmount(item, unit) });
         }}>{units.map(unit => <option key={unit}>{unit}</option>)}</select></label>
-        <div className="row"><button type="button" className="plain" onClick={() => setPicking(index)}>Podmień</button><button type="button" className="icon-btn danger" aria-label={'Usuń ' + item.name} onClick={() => replace(index, null)}><Trash2 size={17} /></button></div>
+        <div className="row"><button type="button" className="plain" onClick={() => { setCustom(false); setPicking(index); }}>Podmień</button>{!single && <button type="button" className="icon-btn danger" aria-label={'Usuń ' + item.name} onClick={() => { setPicking(null); replace(index, null); }}><Trash2 size={17} /></button>}</div>
       </div>;
     })}
-    {picking !== null && <ProductPicker products={products} onClose={() => setPicking(null)} onPick={item => { if (picking < 0) change([...items, item]); else replace(picking, item); setPicking(null); }} />}
-    <button className="button secondary" type="button" onClick={() => setCustom({ id: crypto.randomUUID(), name: '', amount: 100, unit: 'g', basisAmount: 100, basisUnit: 'g', macro: emptyMacro() })}>Dodaj własny produkt</button>
-    {custom && <section className="picker flow"><h3>Własny produkt</h3>
-      <label>Nazwa<input value={custom.name} onChange={event => setCustom({ ...custom, name: event.target.value })} /></label>
-      <div className="field-grid">
-        <label>Jednostka<select value={custom.basisUnit} onChange={e => setCustom({ ...custom, unit: e.target.value, basisUnit: e.target.value, amount: e.target.value === 'szt.' ? 1 : 100, basisAmount: e.target.value === 'szt.' ? 1 : 100 })}><option>g</option><option>ml</option><option>szt.</option></select></label>
-        <div className="muted">Podaj wartości na {custom.basisAmount} {custom.basisUnit}</div>
-      </div>
-      <MacroFields macro={custom.macro} onChange={macro => setCustom({ ...custom, macro })} />
-      <div className="row"><button className="button secondary" type="button" onClick={() => setCustom(null)}>Anuluj</button>
-        <button className="button primary" type="button" disabled={!custom.name.trim() || !validValues(custom.macro)} onClick={() => { change([...items, { ...custom, name: custom.name.trim() }]); setCustom(null); }}>Dodaj produkt</button></div>
-    </section>}
+    {picking !== null && <ProductPicker products={products} addProduct={addProduct} onClose={() => setPicking(null)} onPick={item => { if (picking < 0) change([...items, item]); else replace(picking, item); setPicking(null); }} />}
+    {canAdd && !custom && <button className="button secondary" type="button" onClick={() => { setPicking(null); setCustom(true); }}>Dodaj składnik tylko do tego posiłku</button>}
+    {custom && <ProductForm onCancel={() => setCustom(false)} onFinish={item => { change([...items, item]); setCustom(false); }} />}
   </div>;
 }
 
@@ -107,11 +93,12 @@ function newMeal(date: string): MealEntry {
 const toTemplate = (meal: MealEntry, id: string, createdAt = new Date().toISOString()): QuickMealTemplate => ({
   id, name: meal.name, portions: meal.portions, ingredients: structuredClone(meal.ingredients), macro: meal.macro, createdAt, updatedAt: new Date().toISOString(),
 });
+type BookDraft = { enabled: boolean; steps: { id: string; text: string }[] };
 
 export function MealPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const { data, draft, submit } = useFit();
+  const { data, draft, submit, addProduct } = useFit();
   const navigate = useNavigate();
   const isNew = !id || id === 'nowy';
   const date = todayOr(params.get('data'));
@@ -119,6 +106,7 @@ export function MealPage() {
   const chosenTemplate = data.diary.templates.find(item => item.id === params.get('szablon'));
   const original = data.diary.meals.find(item => item.id === id);
   const draftKey = 'meal:' + (isNew ? date + ':' + (recipe?.id ?? chosenTemplate?.id ?? '') : id);
+  const bookDraftKey = draftKey + ':book';
   const cached = data.drafts[draftKey] as MealEntry | undefined;
   const [meal, setMeal] = useState<MealEntry>(() => {
     if (cached) return recoverMealMacro(cached);
@@ -137,10 +125,13 @@ export function MealPage() {
   const [showChoices, setShowChoices] = useState(isNew && !recipe && !chosenTemplate && !cached);
   const [query, setQuery] = useState('');
   const [saveTemplate, setSaveTemplate] = useState(false);
+  const [bookDraft, setBookDraft] = useState<BookDraft>(() => (data.drafts[bookDraftKey] as BookDraft | undefined) ?? { enabled: false, steps: [] });
   const [submitting, setSubmitting] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
   const [error, setError] = useState('');
   const backTo = params.get('z')?.startsWith('/przepis/') ? params.get('z')! : '/dziennik?data=' + meal.date;
+  const singleProduct = meal.sourceType === 'product' && meal.ingredients.length <= 1;
+  const ownRecipe = isNew && meal.sourceType === 'quick' && data.mode !== 'google';
 
   const change = (next: MealEntry) => {
     setMeal(next);
@@ -149,7 +140,7 @@ export function MealPage() {
   };
   if (!isNew && !original && !cached) return <><PageHeader title="Posiłek" back={{ to: '/dziennik', label: 'Dziennik' }} /><Empty title="Ten wpis jest niedostępny" /></>;
 
-  const select = (kind: Selection, key?: string) => {
+  const select = (kind: Selection, key?: string, pickedProduct?: Ingredient) => {
     const next = { ...newMeal(meal.date), id: meal.id, mealType: meal.mealType, time: meal.time, sourceType: kind };
     if (kind === 'recipe') {
       const item = data.book.recipes.find(item => item.id === key);
@@ -163,7 +154,7 @@ export function MealPage() {
         original: { ingredients: scaleIngredients(item.ingredients, 1 / item.portions), macro: scaleMacro(item.macro, 1 / item.portions) } });
     }
     if (kind === 'product') {
-      const item = data.book.products.find(item => item.id === key);
+      const item = pickedProduct ?? data.book.products.find(item => item.id === key);
       if (!item) return;
       const macro = ingredientMacro(item);
       Object.assign(next, { name: item.name, ingredients: [{ ...item }], macro, original: { ingredients: [{ ...item }], macro } });
@@ -176,13 +167,19 @@ export function MealPage() {
   const cleanDraft = async () => {
     await draft(draftKey, undefined);
     await draft(draftKey + ':expected', undefined);
+    if (ownRecipe) await draft(bookDraftKey, undefined);
+  };
+  const changeBookDraft = (next: BookDraft) => {
+    setBookDraft(next);
+    void draft(bookDraftKey, next).catch(() => undefined);
   };
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
     if (submitting) return;
     if (!meal.name.trim() || !meal.date || !meal.time || parseNumber(portions) == null || parseNumber(portions)! <= 0 ||
       meal.ingredients.some(item => item.amount != null && item.amount < 0) ||
-      (meal.sourceType === 'manual' && !validValues(meal.macro)) || (meal.sourceType === 'quick' && !meal.ingredients.length)) {
+      (meal.sourceType === 'manual' && !validMacroValues(meal.macro)) ||
+      ((meal.sourceType === 'quick' || singleProduct) && (!meal.ingredients.length || meal.ingredients.some(item => !(item.optional && item.amount === null) && !(item.amount != null && item.amount > 0))))) {
       setError('Uzupełnij nazwę, datę, godzinę, dodatnią liczbę porcji i poprawne wartości posiłku.');
       return;
     }
@@ -196,22 +193,34 @@ export function MealPage() {
           next.modified = false;
         }
       }
+      let newRecipe: Recipe | undefined;
+      if (ownRecipe && bookDraft.enabled) {
+        newRecipe = {
+          id: 'recipe-' + next.id, name: next.name, category: 'Własne', description: '', batch: 1, portionLabel: '1 porcja', finalGrams: null,
+          ingredients: next.original.ingredients, macro: next.original.macro, macroIncomplete: macroKeys.some(key => next.original.macro[key] === null) || undefined,
+          steps: bookDraft.steps.map(step => step.text.trim()).filter(Boolean).map((text, index) => ({ number: index + 1, title: 'Krok ' + (index + 1), text })),
+        };
+        next.sourceType = 'recipe';
+        next.recipeId = newRecipe.id;
+      }
       const operations: DiaryOperation[] = [{ kind: 'meal', id: next.id, next, expected: expected ?? null }];
       if (saveTemplate) {
         const template = toTemplate(next, crypto.randomUUID());
         operations.push({ kind: 'template', id: template.id, expected: null, next: template });
       }
-      if (await submit({ role: 'diary', operations })) { await cleanDraft(); navigate('/dziennik?data=' + next.date); }
+      if (await submit({ role: 'diary', operations, ...(newRecipe ? { recipe: newRecipe } : {}) })) { await cleanDraft(); navigate('/dziennik?data=' + next.date); }
     } finally { setSubmitting(false); }
   };
   if (showChoices) return <>
     <PageHeader title="Dodaj posiłek" description={dateLabel(meal.date)} back={{ to: backTo, label: 'Dziennik' }} />
-    <div className="panel flow"><h2>Skąd pochodzi posiłek?</h2><div className="chips">{(Object.keys(sourceLabels) as Selection[]).map(kind => <button type="button" className="chip" aria-pressed={picker === kind} key={kind} onClick={() => {
+    <div className="panel flow"><h2>Skąd pochodzi posiłek?</h2><div className="chips">{(data.mode === 'google' ? [...mealSources, 'manual' as const, 'template' as const] : mealSources).map(kind => <button type="button" className="chip" aria-pressed={picker === kind} key={kind} onClick={() => {
       if (kind === 'quick' || kind === 'manual') select(kind); else { setPicker(kind); setQuery(''); }
     }}>{sourceLabels[kind]}</button>)}</div>
+      {picker === 'product' ? <ProductPicker products={data.book.products} addProduct={addProduct} onPick={item => select('product', undefined, item)} onClose={() => setPicker('recipe')} /> : <>
       <label className="search"><Search size={18} /><input type="search" aria-label="Szukaj źródła posiłku" placeholder="Szukaj po nazwie" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <div className="picker-list">{(picker === 'template' ? data.diary.templates : picker === 'product' ? data.book.products : data.book.recipes)
+      <div className="picker-list">{(picker === 'template' ? data.diary.templates : data.book.recipes)
         .filter(item => searchKey(item.name).includes(searchKey(query))).map(item => <button className="list-choice" key={item.id} onClick={() => select(picker ?? 'recipe', item.id)}>{item.name}<MacrosInline value={item.macro} /></button>)}</div>
+      </>}
     </div>
   </>;
 
@@ -229,11 +238,11 @@ export function MealPage() {
           <label>Data<input type="date" required value={meal.date} onChange={event => change({ ...meal, date: event.target.value })} /></label>
           <label>Godzina<input type="time" required value={meal.time} onChange={event => change({ ...meal, time: event.target.value })} /></label>
           <label>Rodzaj posiłku<select value={meal.mealType} onChange={event => change({ ...meal, mealType: event.target.value })}>{types.map(type => <option key={type}>{type}</option>)}</select></label>
-          <label>Zjedzone porcje<input inputMode="decimal" required value={portions} onChange={event => {
+          {!singleProduct && <label>Zjedzone porcje<input inputMode="decimal" required value={portions} onChange={event => {
             const value = event.target.value; setPortions(value);
             const number = parseNumber(value);
             if (number != null && number > 0) { change(resizeEntry(meal, number)); setEditorKey(editorKey + 1); }
-          }} /></label>
+          }} /></label>}
         </div>
         {meal.sourceType === 'manual' ? <MacroFields key={editorKey} macro={meal.macro} onChange={macro => change({ ...meal, macro, modified: !isNew,
           original: isNew ? { ingredients: [], macro: scaleMacro(macro, 1 / meal.portions) } : meal.original })} /> : <>
@@ -250,7 +259,23 @@ export function MealPage() {
             {meal.modified && <button className="button secondary" type="button" onClick={() => { change(restoreEntry(meal)); setEditorKey(editorKey + 1); }}>Przywróć oryginał</button>}
           </>}
         </>}
-        {isNew && meal.sourceType === 'quick' && <label className="inline"><input type="checkbox" checked={saveTemplate} onChange={event => setSaveTemplate(event.target.checked)} /> Zapisz także jako szablon</label>}
+        {ownRecipe && <>
+          <label className="inline"><input type="checkbox" checked={bookDraft.enabled} onChange={event => changeBookDraft({
+            enabled: event.target.checked, steps: bookDraft.steps.length ? bookDraft.steps : [{ id: crypto.randomUUID(), text: '' }],
+          })} /> Zapisz też w książce przepisów</label>
+          {bookDraft.enabled && <div className="picker flow" role="group" aria-label="Etapy przygotowania">
+            <h3>Etapy przygotowania</h3>
+            {bookDraft.steps.map((step, index) => <div className="flow" key={step.id}>
+              <label htmlFor={'recipe-step-' + step.id}>Krok {index + 1}</label>
+              <textarea id={'recipe-step-' + step.id} value={step.text} onChange={event => changeBookDraft({
+                ...bookDraft, steps: bookDraft.steps.map(item => item.id === step.id ? { ...step, text: event.target.value } : item),
+              })} />
+              <button type="button" className="plain danger" onClick={() => changeBookDraft({ ...bookDraft, steps: bookDraft.steps.filter(item => item.id !== step.id) })}>Usuń krok {index + 1}</button>
+            </div>)}
+            <button type="button" className="button secondary" onClick={() => changeBookDraft({ ...bookDraft, steps: [...bookDraft.steps, { id: crypto.randomUUID(), text: '' }] })}><Plus size={16} /> Dodaj krok</button>
+          </div>}
+        </>}
+        {isNew && meal.sourceType === 'quick' && data.mode === 'google' && <label className="inline"><input type="checkbox" checked={saveTemplate} onChange={event => setSaveTemplate(event.target.checked)} /> Zapisz także jako szablon</label>}
         {error && <p className="status error" role="alert">{error}</p>}
         <button className="button primary" disabled={submitting}><Plus size={18} /> {isNew ? 'Dodaj do dziennika' : 'Zapisz zmiany'}</button>
         {cached && <button className="plain" type="button" onClick={() => {
@@ -263,7 +288,10 @@ export function MealPage() {
       </section>
       {meal.sourceType !== 'manual' && <section className="panel">
         <IngredientEditor key={editorKey} items={meal.ingredients} original={isRecipe || meal.sourceType === 'template' ? currentOriginal : undefined}
-          products={data.book.products} change={ingredients => change({ ...meal, ingredients, macro: sumIngredientMacros(ingredients), modified: true })} />
+          products={data.book.products} single={singleProduct} change={ingredients => change({ ...meal, ingredients,
+            name: isNew && singleProduct && meal.name === meal.ingredients[0]?.name ? ingredients[0]?.name ?? meal.name : meal.name,
+            macro: sumIngredientMacros(ingredients), modified: true,
+          })} />
       </section>}
     </form>
   </>;
@@ -279,14 +307,14 @@ export function GoalsPage() {
   return <><PageHeader title="Dzienne cele" back={{ to: '/dziennik', label: 'Dziennik' }} />
     <form className="panel flow narrow" onSubmit={event => {
       event.preventDefault();
-      if (!validValues(m) || !date) return;
+      if (!validMacroValues(m) || !date) return;
       setPending(true);
       void submit({ role: 'diary', operations: [{ kind: 'goal', id: date, expected: data.diary.goals.find(item => item.date === date) ?? null, next: { date, macro: m } }] }).finally(() => setPending(false));
     }}>
       <label>Obowiązuje od<input type="date" required value={date} onChange={event => { if (event.target.value) { setDate(event.target.value); setMacro(goalForDate(data.diary.goals, event.target.value)); revise(revision + 1); } }} /></label>
       <MacroFields key={revision} macro={m} onChange={setMacro} />
       <p className="muted">Energia z makroskładników: {num(m.protein == null || m.carbs == null || m.fat == null ? null : m.protein * 4 + m.carbs * 4 + m.fat * 9)} kcal</p>
-      <button className="button primary" disabled={!validValues(m) || pending}>Zapisz cele</button>
+      <button className="button primary" disabled={!validMacroValues(m) || pending}>Zapisz cele</button>
     </form>
   </>;
 }

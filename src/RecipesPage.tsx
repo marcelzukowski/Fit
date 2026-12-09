@@ -1,7 +1,8 @@
-import { BookOpen, ChefHat, Heart, ListChecks, Pencil, RotateCw, Search, ShoppingBasket, SlidersHorizontal, X } from 'lucide-react';
+import { BookOpen, ChefHat, Heart, ListChecks, Pencil, Plus, RotateCw, Search, ShoppingBasket, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { macroKeys, parseNumber, scaleMacro, shoppingList } from './nutrition';
+import { ProductForm } from './ProductForm';
 import { ingredientsForStep, type Recipe, type RecipeIngredient, type Step } from './recipes';
 import { useFit } from './state';
 import { Empty, MacroTiles, macroLabels, macroUnit, MacrosInline, num, PageHeader, searchKey, stamp, Stepper } from './ui';
@@ -184,10 +185,13 @@ export function Cooking() {
 }
 
 export function IngredientsPage() {
-  const { data } = useFit();
+  const { data, addProduct } = useFit();
   const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
   const filtered = data.book.products.filter(item => searchKey(item.name + ' ' + item.id).includes(searchKey(query)));
-  return <><PageHeader title="Baza składników" description={data.book.products.length + ' produktów'} back={{ to: '/', label: 'Przepisy' }} />
+  return <><PageHeader title="Baza składników" description={data.book.products.length + ' produktów'} back={{ to: '/', label: 'Przepisy' }}
+    actions={addProduct && !creating && <button className="button primary" type="button" onClick={() => setCreating(true)}><Plus size={18} /> Dodaj składnik do bazy</button>} />
+    {creating && addProduct && <ProductForm addProduct={addProduct} onCancel={() => setCreating(false)} onFinish={product => { setQuery(product.name); setCreating(false); }} />}
     <label className="search"><Search size={20} /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Szukaj produktu" aria-label="Szukaj produktu" /></label>
     {!filtered.length && <Empty title="Brak pasujących składników" />}
     <div className="list">{filtered.map(item => <article key={item.id} className="panel line-item"><div><strong>{item.name}</strong><small>Podstawa {num(item.basisAmount)} {item.basisUnit}</small></div><MacrosInline value={item.macro} /></article>)}</div>

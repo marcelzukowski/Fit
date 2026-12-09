@@ -14,8 +14,9 @@ type Picker = { kind: 'add' } | { kind: 'replace'; key: number };
 const quantityText = (amount: number | null) => amount?.toString().replace('.', ',') ?? '';
 const quantityNumber = (text: string) => /^(?:\d+(?:[,.]\d*)?|[,.]\d+)$/.test(text.trim()) ? parseNumber(text) : null;
 
-function RecipeIngredientsForm({ recipe, products, save, to }: {
+function RecipeIngredientsForm({ recipe, products, save, to, addProduct }: {
   recipe: Recipe; products: Ingredient[]; save: (expected: Recipe, ingredients: RecipeIngredient[]) => Promise<boolean>; to: string;
+  addProduct?: (product: Ingredient) => Promise<boolean>;
 }) {
   const navigate = useNavigate();
   const [original, setOriginal] = useState(recipe);
@@ -57,7 +58,7 @@ function RecipeIngredientsForm({ recipe, products, save, to }: {
     setNewKey(undefined);
     setPicker(undefined);
   };
-  const productPicker = <ProductPicker products={products} onPick={select} onClose={() => setPicker(undefined)} />;
+  const productPicker = <ProductPicker products={products} addProduct={addProduct} onPick={select} onClose={() => setPicker(undefined)} />;
   return <form className="detail-grid" onSubmit={async event => {
     event.preventDefault();
     if (!canSave) return;
@@ -112,12 +113,12 @@ function RecipeIngredientsForm({ recipe, products, save, to }: {
 
 export function RecipeEditPage() {
   const { id } = useParams();
-  const { data, editRecipe } = useFit();
+  const { data, editRecipe, addProduct } = useFit();
   const recipe = data.book.recipes.find(item => item.id === id);
   const to = recipe ? '/przepis/' + encodeURIComponent(recipe.id) : '/';
   return <>
     <PageHeader title="Edytuj przepis" description={recipe?.name} back={{ to, label: recipe ? 'Przepis' : 'Przepisy' }} />
-    {recipe && editRecipe ? <RecipeIngredientsForm key={recipe.id} recipe={recipe} products={data.book.products} to={to} save={editRecipe} />
+    {recipe && editRecipe ? <RecipeIngredientsForm key={recipe.id} recipe={recipe} products={data.book.products} to={to} save={editRecipe} addProduct={addProduct} />
       : <Empty title="Edycja przepisu jest niedostępna" />}
   </>;
 }

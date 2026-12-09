@@ -3,7 +3,8 @@ import { recoverMealMacro } from './nutrition';
 import { applyRecipeIngredients } from './recipeEdit';
 import type { Book, Recipe, RecipeIngredient } from './recipes';
 import { isPlan, type Tracker } from './tracker';
-import { applyDemo, makeWorkspace, type PendingPayload, type Workspace, type WorkoutVariantChange } from './workspace';
+import { applyDemo, cloudEqual, makeWorkspace, type PendingPayload, type Workspace, type WorkoutVariantChange } from './workspace';
+export { cloudEqual } from './workspace';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type CloudData = Pick<Workspace, 'book' | 'diary' | 'tracker' | 'workout' | 'favorites' | 'shopping' | 'drafts' | 'keepAwake'>;
@@ -16,14 +17,6 @@ export type CloudSnapshot = { revision: number; updated_at: string | null; recor
 
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Json;
 const key = (record: { kind: Kind; id: string }) => JSON.stringify([record.kind, record.id]);
-
-function canonical(value: unknown): string {
-  return JSON.stringify(value, (_field, item: unknown) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-    return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
-  });
-}
-export const cloudEqual = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 export function updateWorkoutVariant(current: Pick<Workspace, 'tracker' | 'workout'>, change: WorkoutVariantChange) {
   const { expectedWorkout, workout, expectedPosition, variant } = change;
