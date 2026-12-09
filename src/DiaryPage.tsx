@@ -4,8 +4,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { DiaryOperation } from './diary';
 import {
   convertIngredientAmount, dayBalance, emptyMacro, entryMacroDiscrepancy, goalForDate, ingredientMacro, macroKeys, type Ingredient,
-  type Macro, type MealEntry, parseNumber, type QuickMealTemplate, resizeEntry, restoreEntry, scaleIngredients, scaleMacro,
-  sumMacros, warsawDate, warsawTime,
+  type Macro, type MealEntry, parseNumber, type QuickMealTemplate, recoverMealMacro, resizeEntry, restoreEntry, scaleIngredients, scaleMacro,
+  sumIngredientMacros, warsawDate, warsawTime,
 } from './nutrition';
 import { ProductPicker } from './ProductPicker';
 import { useFit } from './state';
@@ -13,7 +13,6 @@ import { dateLabel, Empty, macroLabels, MacroTiles, macroUnit, MacrosInline, Men
 
 const types = ['Śniadanie', 'Drugie śniadanie', 'Obiad', 'Przekąska', 'Kolacja', 'Inne'];
 const validValues = (value: Macro) => macroKeys.every(key => value[key] !== null && value[key] >= 0);
-const sum = (items: Ingredient[]) => sumMacros(items.map(ingredientMacro));
 const todayOr = (date: string | null) => date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : warsawDate();
 type Selection = 'recipe' | 'product' | 'manual' | 'quick' | 'template';
 const sourceLabels: Record<Selection, string> = { recipe: 'Przepis z książki', product: 'Produkt z bazy', manual: 'Wpis ręczny', quick: 'Własny szybki posiłek', template: 'Zapisany szablon' };
@@ -22,8 +21,8 @@ export function DiaryPage() {
   const { data } = useFit();
   const [params, setParams] = useSearchParams();
   const date = todayOr(params.get('data'));
-  const balance = dayBalance(data.diary.meals, data.diary.goals, date);
-  const items = data.diary.meals.filter(item => item.date === date).sort((a, b) => a.time.localeCompare(b.time));
+  const items = data.diary.meals.filter(item => item.date === date).map(recoverMealMacro).sort((a, b) => a.time.localeCompare(b.time));
+  const balance = dayBalance(items, data.diary.goals, date);
   return <>
     <PageHeader title="Dziennik" description="Kalorie i makroskładniki" actions={<Link className="button primary" to={'/posilek/nowy?data=' + date}><Plus size={19} /> Dodaj posiłek</Link>} />
     <div className="date-nav panel">
@@ -122,8 +121,8 @@ export function MealPage() {
   const draftKey = 'meal:' + (isNew ? date + ':' + (recipe?.id ?? chosenTemplate?.id ?? '') : id);
   const cached = data.drafts[draftKey] as MealEntry | undefined;
   const [meal, setMeal] = useState<MealEntry>(() => {
-    if (cached) return cached;
-    if (original) return structuredClone(original);
+    if (cached) return recoverMealMacro(cached);
+    if (original) return structuredClone(recoverMealMacro(original));
     const item = newMeal(date);
     if (recipe) return { ...item, name: recipe.name, sourceType: 'recipe', recipeId: recipe.id, original: { ingredients: structuredClone(recipe.ingredients), macro: recipe.macro },
       ingredients: structuredClone(recipe.ingredients), macro: recipe.macro };
@@ -239,6 +238,7 @@ export function MealPage() {
         {meal.sourceType === 'manual' ? <MacroFields key={editorKey} macro={meal.macro} onChange={macro => change({ ...meal, macro, modified: !isNew,
           original: isNew ? { ingredients: [], macro: scaleMacro(macro, 1 / meal.portions) } : meal.original })} /> : <>
           <h3>Aktualne makro</h3><MacroTiles value={meal.macro} />
+          {meal.ingredients.length > 0 && macroKeys.some(key => meal.macro[key] === null) && <p className="status info">Brakuje ilości lub danych odżywczych dla części składników.</p>}
           {(isRecipe || meal.sourceType === 'template') && <><p className="muted">Oryginalnie: <MacrosInline value={scaleMacro(meal.original.macro, meal.portions)} /></p>
             {meal.modified && <div><span className="muted">Zmiana: </span><MacrosInline value={{
               kcal: meal.macro.kcal == null || meal.original.macro.kcal == null ? null : meal.macro.kcal - meal.original.macro.kcal * meal.portions,
@@ -263,7 +263,7 @@ export function MealPage() {
       </section>
       {meal.sourceType !== 'manual' && <section className="panel">
         <IngredientEditor key={editorKey} items={meal.ingredients} original={isRecipe || meal.sourceType === 'template' ? currentOriginal : undefined}
-          products={data.book.products} change={ingredients => change({ ...meal, ingredients, macro: sum(ingredients), modified: true })} />
+          products={data.book.products} change={ingredients => change({ ...meal, ingredients, macro: sumIngredientMacros(ingredients), modified: true })} />
       </section>}
     </form>
   </>;
@@ -355,7 +355,7 @@ export function TemplateEdit() {
         }}>Porzuć wersję roboczą</button>}
       </section>
       <section className="panel"><IngredientEditor items={record.ingredients} products={data.book.products}
-        change={ingredients => change({ ...record, ingredients, macro: sum(ingredients) })} /></section>
+        change={ingredients => change({ ...record, ingredients, macro: sumIngredientMacros(ingredients) })} /></section>
     </form>
   </>;
 }

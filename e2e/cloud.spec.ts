@@ -24,7 +24,7 @@ const products = [
 const recipe = {
   id: 'synthetic-recipe', name: 'Przepis testowy', category: 'Obiady', description: 'Przepis do testowania edycji.',
   batch: 1, finalGrams: 320, portionLabel: '1 porcja',
-  ingredients: products.slice(0, 3), macro: { kcal: 450, protein: 3, carbs: 30, fat: 0 },
+  ingredients: [{ ...products[0], unit: 'g suchego' }, ...products.slice(1, 3)], macro: { kcal: 450, protein: 3, carbs: 30, fat: 0 },
   steps: [{ number: 1, title: 'Krok 1', text: 'Wymieszaj składniki.' }],
 };
 const meal = {
@@ -33,6 +33,11 @@ const meal = {
   original: { ingredients: recipe.ingredients, macro: recipe.macro }, ingredients: recipe.ingredients, macro: recipe.macro,
   modified: false, createdAt: '2025-01-10T12:00:00Z', updatedAt: '2025-01-10T12:00:00Z',
 };
+const brokenMeal = { ...meal, id: 'meal-with-dry-grams', name: 'Zmieniony posiłek testowy', modified: true,
+  macro: { kcal: null, protein: null, carbs: null, fat: null }, ingredients: [
+    { ...recipe.ingredients[0], amount: 125 }, products[1],
+    { ...products[2], id: 'spice', name: 'Przyprawa', optional: true, amount: null, unit: 'do smaku' },
+  ] };
 
 async function open(page: Page) {
   await page.goto('./');
@@ -52,6 +57,7 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
   let state: CloudSnapshot = { revision: 1, updated_at: null, records: [
     { kind: 'recipe', id: recipe.id, value: { index: 0.25, value: recipe } },
     { kind: 'meal', id: meal.id, value: meal },
+    { kind: 'meal', id: brokenMeal.id, value: brokenMeal },
     ...products.map((product, index): CloudSnapshot['records'][number] => ({
       kind: 'product', id: product.id, value: { index, value: product },
     })),
@@ -277,6 +283,26 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
       index: 0.25, value: { macro: { kcal: 191.5 }, finalGrams: null },
     } });
     expect(state.records.find(record => record.id === meal.id)?.value).toEqual(meal);
+
+    await phone.getByRole('link', { name: 'Dodaj zjedzoną porcję' }).click();
+    await phone.getByLabel('Ilość: Ryż testowy').fill('60');
+    await expect(phone.locator('.macro-tile').filter({ hasText: 'Kalorie' })).toContainText('220 kcal');
+    await phone.getByRole('button', { name: 'Dodaj do dziennika' }).click();
+    await expect(phone.getByRole('heading', { name: 'Dziennik' })).toBeVisible();
+
+    await phone.goto('./#/posilek/' + brokenMeal.id);
+    const calories = phone.locator('.macro-tile').filter({ hasText: 'Kalorie' });
+    await expect(calories).toContainText('425 kcal');
+    await phone.locator('.ingredient-edit').filter({ hasText: 'Marchew testowa' }).getByRole('button', { name: 'Podmień' }).click();
+    await phone.getByLabel('Znajdź składnik').fill('groszek');
+    await phone.getByRole('button', { name: /Groszek testowy/ }).click();
+    await expect(calories).toContainText('455 kcal');
+    await phone.getByRole('button', { name: 'Zapisz zmiany' }).click();
+    await expect(phone.getByRole('heading', { name: 'Dziennik' })).toBeVisible();
+    await expect(phone.getByText(/^455 kcal · B/)).toBeVisible();
+    await expect.poll(() => state.records.find(record => record.id === brokenMeal.id)?.value).toMatchObject({
+      macro: { kcal: 455 }, original: brokenMeal.original,
+    });
   } finally {
     await other.close();
   }

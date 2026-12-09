@@ -171,6 +171,8 @@ function unitInfo(unit: string): UnitInfo {
   const normalized = unit.trim().toLowerCase();
   switch (normalized) {
     case "g":
+    case "g suchego":
+    case "g suchego produktu":
       return { group: "mass", toBase: 1 };
     case "kg":
       return { group: "mass", toBase: 1000 };
@@ -230,6 +232,17 @@ export function ingredientMacro(ingredient: Ingredient): Macro {
   return factor === null ? emptyMacro() : scaleMacro(ingredient.macro, factor);
 }
 
+export function sumIngredientMacros(ingredients: readonly Ingredient[]): Macro {
+  return sumMacros(ingredients.filter(item => !(item.optional && item.amount === null)).map(ingredientMacro));
+}
+
+export function recoverMealMacro(entry: MealEntry): MealEntry {
+  if (!entry.modified || entry.sourceType === "manual" || !entry.ingredients.length || macroKeys.every(key => entry.macro[key] !== null)) return entry;
+  const computed = sumIngredientMacros(entry.ingredients);
+  const macro = eachMacro(key => entry.macro[key] ?? computed[key]);
+  return macroKeys.some(key => macro[key] !== entry.macro[key]) ? { ...entry, macro } : entry;
+}
+
 export function macroDiscrepancy(source: Macro, computed: Macro): Macro {
   return eachMacro((key) => {
       const sourceValue = finiteOrNull(source[key]);
@@ -241,7 +254,7 @@ export function macroDiscrepancy(source: Macro, computed: Macro): Macro {
 }
 
 export function entryMacroDiscrepancy(entry: MealEntry): Macro {
-  const computed = sumMacros(entry.ingredients.map(ingredientMacro));
+  const computed = sumIngredientMacros(entry.ingredients);
   return macroDiscrepancy(entry.macro, computed);
 }
 

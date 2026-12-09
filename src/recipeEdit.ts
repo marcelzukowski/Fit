@@ -21,7 +21,8 @@ function clearStageAmounts(stage: string | undefined): string | undefined {
 
 export function recipeMacroPreview(ingredients: RecipeIngredient[]): { macro: Macro; incomplete: boolean } {
   let incomplete = false;
-  const contributions = ingredients.map(ingredient => validAmount(ingredient.amount) ? ingredientMacro(ingredient) : emptyMacro());
+  const contributions = ingredients.filter(ingredient => !(ingredient.optional && ingredient.amount === null))
+    .map(ingredient => validAmount(ingredient.amount) ? ingredientMacro(ingredient) : emptyMacro());
   const macro = emptyMacro();
   for (const key of macroKeys) {
     const values = contributions.map(item => item[key]).filter((value): value is number => value !== null && value >= 0);

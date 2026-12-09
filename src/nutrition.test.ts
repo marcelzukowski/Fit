@@ -5,10 +5,12 @@ import {
   ingredientMacro,
   macroDiscrepancy,
   parseNumber,
+  recoverMealMacro,
   resizeEntry,
   restoreEntry,
   shoppingList,
   sumMacros,
+  sumIngredientMacros,
   type Goal,
   type Ingredient,
   type MealEntry,
@@ -81,6 +83,20 @@ describe("nutrition domain", () => {
       carbs: 0,
       fat: 0,
     });
+  });
+
+  it("recovers an edited recipe with dry grams and an unmeasured optional ingredient", () => {
+    const dry = ingredient("grain", 125, "g suchego", macro(320, 12, 72, 2));
+    const optional = { ...ingredient("spice", null, "do smaku", emptyMacro()), optional: true };
+    const entry = meal({ ingredients: [dry, optional], macro: emptyMacro(), modified: true });
+    const expected = macro(400, 15, 90, 2.5);
+
+    expect(ingredientMacro(dry)).toEqual(ingredientMacro({ ...dry, unit: "g" }));
+    expect(sumIngredientMacros(entry.ingredients)).toEqual(expected);
+    expect(recoverMealMacro(entry)).toEqual({ ...entry, macro: expected });
+    expect(entry.macro).toEqual(emptyMacro());
+    expect(recoverMealMacro({ ...entry, macro: { ...entry.macro, kcal: 0 } }).macro.kcal).toBe(0);
+    expect(sumIngredientMacros([{ ...dry, unit: "g ugotowanego" }, optional])).toEqual(emptyMacro());
   });
 
   it("uses defaults and carries goals forward only to later dates", () => {

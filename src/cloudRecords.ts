@@ -1,4 +1,5 @@
 import type { Diary } from './diary';
+import { recoverMealMacro } from './nutrition';
 import { applyRecipeIngredients } from './recipeEdit';
 import type { Book, Recipe, RecipeIngredient } from './recipes';
 import { isPlan, type Tracker } from './tracker';
@@ -98,7 +99,7 @@ export function decodeCloud(records: CloudRecord[]): CloudData {
   return {
     book: { products: ordered<Book['products'][number]>('product'), recipes: ordered<Book['recipes'][number]>('recipe'),
       ...(bookMeta ?? { warnings: [] }) },
-    diary: { meals: values<Diary['meals'][number]>('meal'), templates: values<Diary['templates'][number]>('template'),
+    diary: { meals: values<Diary['meals'][number]>('meal').map(recoverMealMacro), templates: values<Diary['templates'][number]>('template'),
       goals: values<Diary['goals'][number]>('goal').sort((a, b) => a.date.localeCompare(b.date)) },
     tracker: { positions: values<Tracker['positions'][number]>('position').sort((a, b) => a.day.localeCompare(b.day) || a.order - b.order),
       history: values<Tracker['history'][number]>('history').sort((a, b) => a.number - b.number),
@@ -165,7 +166,8 @@ export function applyCloudOperation(data: CloudData, payload: PendingPayload): C
     for (const op of payload.operations) {
       const current = op.kind === 'meal' ? data.diary.meals.find(item => item.id === op.id) :
         op.kind === 'template' ? data.diary.templates.find(item => item.id === op.id) : data.diary.goals.find(item => item.date === op.id);
-      requireExpected(current ?? null, op.expected, op.next);
+      const expected = op.kind === 'meal' && op.expected ? recoverMealMacro(op.expected) : op.expected;
+      requireExpected(current ?? null, expected, op.next);
     }
   } else {
     const op = payload.operation;
