@@ -4,7 +4,7 @@ import { applyCloudOperation, cloudData, cloudEqual, updateBookRecipe, updateWor
 import { CloudSync, type CloudCache } from './cloudSync';
 import { downloadCloudReport, readCloudImport } from './cloudTransfer';
 import { loadLocal, updateLocal } from './local';
-import { addBookProduct, makeWorkspace, message, type Fit, type PendingPayload, type Status, type Workspace } from './workspace';
+import { addBookProduct, makeWorkspace, message, updateBookProduct, type Fit, type PendingPayload, type Status, type Workspace } from './workspace';
 import type { Ingredient } from './nutrition';
 
 const url = import.meta.env.VITE_FIT_SUPABASE_URL?.trim();
@@ -208,6 +208,7 @@ function CloudWorkspace({ client, uid, authLoading, authStatus, online, signIn, 
     data, ready: true, online, authorization: signedIn ? 'write' : 'none', identityReady: false, identityError: '', prepareIdentity: () => {},
     status: authStatus ?? (connectionError ? { kind: 'error', text: connectionError } : status),
     addProduct: (product: Ingredient) => perform(current => ({ ...current, book: addBookProduct(current.book, product) })),
+    editProduct: (expected, next) => perform(current => ({ ...current, book: updateBookProduct(current.book, expected, next) })),
     editRecipe: (expected, ingredients) => perform(current => ({ ...current, book: updateBookRecipe(current.book, expected, ingredients) })),
     changeWorkoutVariant: change => perform(current => ({ ...current, ...updateWorkoutVariant(current, change) })),
     useMode: empty, update, draft: async (id, value) => { await perform(current => ({ ...current, drafts: { ...current.drafts, [id]: value } })); },

@@ -5,7 +5,7 @@ import { GoogleError, googleToken, loadIdentity, readBook, readTracker, type Set
 import { parseTracker, trackerChanges, type TrackerOperation } from './tracker';
 import { CloudFitProvider, cloudClient } from './cloudProvider';
 import { updateBookRecipe, updateWorkoutVariant } from './cloudRecords';
-import { addBookProduct, applyDemo, makeWorkspace as make, message, type Fit, type Pending, type Status, type Workspace } from './workspace';
+import { addBookProduct, applyDemo, makeWorkspace as make, message, updateBookProduct, type Fit, type Pending, type Status, type Workspace } from './workspace';
 import type { Ingredient } from './nutrition';
 
 export type { Workspace } from './workspace';
@@ -150,6 +150,15 @@ function LegacyFitProvider({ children }: { children: ReactNode }) {
     addProduct: data.mode === 'demo' ? async (product: Ingredient) => {
       try { await persist(state => ({ book: addBookProduct(state.book, product) })); return true; }
       catch { return false; }
+    } : undefined,
+    editProduct: data.mode === 'demo' ? async (expected, next) => {
+      try {
+        await persist(state => {
+          if (state.mode !== 'demo') throw new Error('Edycja katalogu jest dostępna tylko w trybie demonstracyjnym.');
+          return { book: updateBookProduct(state.book, expected, next) };
+        });
+        return true;
+      } catch { return false; }
     } : undefined,
     editRecipe: data.mode === 'demo' ? async (expected, ingredients) => {
       try {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCloudOperation, cloudData, encodeCloud } from './cloudRecords';
 import { emptyMacro } from './nutrition';
-import { addBookProduct, applyDemo, makeWorkspace } from './workspace';
+import { addBookProduct, applyDemo, makeWorkspace, updateBookProduct } from './workspace';
 import type { Recipe } from './recipes';
 
 const product = {
@@ -29,6 +29,29 @@ describe('lokalny katalog w Fit', () => {
     expect(() => addBookProduct(next, { ...product, name: 'Inny produkt' })).toThrow(/identyfikator/i);
     expect(() => addBookProduct(next, { ...product, id: 'bad-basis', basisAmount: 0 })).toThrow();
     expect(() => addBookProduct(next, { ...product, id: 'unknown-macro', macro: { ...emptyMacro(), kcal: 1 } })).toThrow();
+  });
+
+  it('edytuje składnik atomowo, zachowuje identyfikator i snapshoty, obsługuje null historyczne i retry', () => {
+    const historical = { ...product, basisAmount: null, macro: { ...product.macro, protein: null } };
+    const other = { ...product, id: 'local-product-2' };
+    const savedRecipe = { ...recipe, ingredients: [historical] };
+    const before = {
+      ...makeWorkspace('demo').book,
+      products: [historical, other], recipes: [savedRecipe],
+    };
+    const expected = structuredClone(historical);
+    const next = { ...historical, name: 'Owoc poprawiony', basisAmount: 100, macro: { ...historical.macro, kcal: 45 } };
+    const updated = updateBookProduct(before, expected, next);
+
+    expect(updated.products).toEqual([next, other]);
+    expect(updated.products[0].id).toBe(historical.id);
+    expect(updated.recipes).toBe(before.recipes);
+    expect(updated.recipes[0].ingredients[0]).toEqual(historical);
+    expect(updateBookProduct(updated, expected, next)).toBe(updated);
+    expect(() => updateBookProduct(updated, expected, { ...next, macro: { ...next.macro, protein: 1 } })).toThrow(/zmienił się/i);
+    expect(() => updateBookProduct(updated, expected, { ...next, macro: { ...next.macro, kcal: null } })).toThrow();
+    expect(() => updateBookProduct(before, expected, { ...next, id: 'inne-id' })).toThrow(/identyfikatora/i);
+    expect(() => updateBookProduct(before, expected, { ...next, basisAmount: 0 })).toThrow();
   });
 
   it('zapisuje deser i powiązany posiłek razem, a ponowienie nie dubluje przepisu', () => {

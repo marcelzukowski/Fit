@@ -317,18 +317,34 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     await page.getByRole('button', { name: 'Zapisz składnik w bazie' }).click();
     await expect(page.getByText('Nasiona testowe', { exact: true })).toBeVisible();
     await expect.poll(() => state.records.some(record => record.kind === 'product' && JSON.stringify(record.value).includes('Nasiona testowe'))).toBe(true);
+    const seedProduct = state.records.find(record => record.kind === 'product' && JSON.stringify(record.value).includes('Nasiona testowe'))!;
+    await page.getByRole('button', { name: 'Edytuj składnik Nasiona testowe', exact: true }).click();
+    await expect(page.getByLabel('Nazwa składnika')).toHaveValue('Nasiona testowe');
+    await expect(page.getByLabel('Ilość bazowa')).toHaveValue('100');
+    await expect(page.getByLabel('Kalorie (kcal)')).toHaveValue('123');
+    await page.getByLabel('Nazwa składnika').fill('Nasiona testowe prażone');
+    const saveProductEdit = page.getByRole('button', { name: 'Zapisz zmiany składnika' });
+    await page.getByLabel('Ilość bazowa').fill('0');
+    await expect(saveProductEdit).toBeDisabled();
+    await page.getByLabel('Ilość bazowa').fill('120');
+    await page.getByLabel('Kalorie (kcal)').fill('180');
+    await saveProductEdit.click();
+    await expect(page.getByText('Nasiona testowe prażone', { exact: true })).toBeVisible();
+    await expect.poll(() => state.records.find(record => record.kind === 'product' && record.id === seedProduct.id)?.value).toMatchObject({
+      value: { name: 'Nasiona testowe prażone', amount: 120, basisAmount: 120, macro: { kcal: 180 } },
+    });
 
     await phone.getByRole('link', { name: 'Dodaj posiłek', exact: true }).click();
     await expect(phone.getByRole('button', { name: 'Przepis z książki', exact: true })).toBeVisible();
     await expect(phone.getByRole('button', { name: 'Wpis ręczny', exact: true })).toHaveCount(0);
     await phone.getByRole('button', { name: 'Pojedynczy produkt', exact: true }).click();
     await phone.getByLabel('Znajdź składnik').fill('nasiona');
-    await phone.getByRole('button', { name: /Nasiona testowe/ }).click();
+    await phone.getByRole('button', { name: /Nasiona testowe prażone/ }).click();
     await expect(phone.getByRole('button', { name: 'Z bazy', exact: true })).toHaveCount(0);
-    await phone.getByLabel('Ilość: Nasiona testowe').fill('50');
-    await expect(calories).toContainText('61,5 kcal');
+    await phone.getByLabel('Ilość: Nasiona testowe prażone').fill('50');
+    await expect(calories).toContainText('75 kcal');
     await phone.getByRole('button', { name: 'Dodaj do dziennika' }).click();
-    await expect(phone.getByRole('heading', { name: 'Nasiona testowe', exact: true })).toBeVisible();
+    await expect(phone.getByRole('heading', { name: 'Nasiona testowe prażone', exact: true })).toBeVisible();
 
     const addOwnMeal = async (name: string) => {
       await phone.getByRole('link', { name: 'Dodaj posiłek', exact: true }).click();
@@ -347,7 +363,7 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     const savedRecipeName = 'Przepis na dziś testowy';
     await addOwnMeal(savedRecipeName);
     await phone.getByLabel('Zjedzone porcje').fill('2');
-    await phone.getByLabel('Ilość: Nasiona testowe').fill('80');
+    await phone.getByLabel('Ilość: Nasiona testowe prażone').fill('80');
     const saveToBook = phone.getByRole('checkbox', { name: 'Zapisz też w książce przepisów' });
     await saveToBook.click();
     await phone.getByRole('textbox', { name: 'Krok 1', exact: true }).fill('Odmierz składnik.');

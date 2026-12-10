@@ -64,16 +64,39 @@ const validMacro = (macro: Macro, allowUnknown = false) => macroKeys.every(key =
 });
 
 export function addBookProduct(book: Book, product: Ingredient): Book {
-  if (!product || !product.id?.trim() || !product.name?.trim() || !product.basisUnit?.trim() ||
-      typeof product.basisAmount !== 'number' || !Number.isFinite(product.basisAmount) || product.basisAmount <= 0 || !validMacro(product.macro)) {
-    throw new Error('Podaj nazwę składnika, jednostkę i wartości odżywcze.');
-  }
+  validateProduct(product);
   const existing = book.products.find(item => item.id === product.id);
   if (existing) {
     if (cloudEqual(existing, product)) return book;
     throw new Error('Identyfikator składnika jest już używany.');
   }
   return { ...book, products: [...book.products, structuredClone(product)] };
+}
+
+function validateProduct(product: Ingredient, expected?: Ingredient): void {
+  if (!product || !product.id?.trim() || !product.name?.trim() || !product.basisUnit?.trim() ||
+      typeof product.basisAmount !== 'number' || !Number.isFinite(product.basisAmount) || product.basisAmount <= 0 ||
+      !macroKeys.every(key => {
+        const value = product.macro?.[key];
+        return value === null ? expected?.macro?.[key] === null : typeof value === 'number' && Number.isFinite(value) && value >= 0;
+      })) {
+    throw new Error('Podaj nazwę składnika, jednostkę, dodatnią podstawę i poprawne wartości odżywcze.');
+  }
+}
+
+export function updateBookProduct(book: Book, expected: Ingredient, next: Ingredient): Book {
+  if (!expected?.id?.trim() || !next?.id?.trim() || expected.id !== next.id) {
+    throw new Error('Nie można zmienić identyfikatora składnika.');
+  }
+  validateProduct(next, expected);
+  const index = book.products.findIndex(item => item.id === expected.id);
+  const current = book.products[index];
+  if (!current) throw new Error('Składnik nie istnieje w katalogu.');
+  if (cloudEqual(current, next)) return book;
+  if (!cloudEqual(current, expected)) {
+    throw new Error('Składnik zmienił się na innym ekranie. Otwórz aktualny składnik i spróbuj ponownie.');
+  }
+  return { ...book, products: book.products.map((item, itemIndex) => itemIndex === index ? structuredClone(next) : item) };
 }
 
 function addCookedRecipe(book: Book, recipe: Recipe): Book {
@@ -102,6 +125,7 @@ export type Fit = {
   useMode: (mode: Workspace['mode']) => Promise<void>;
   update: (patch: Partial<Workspace>, expected?: Pick<Workspace, 'workout'>) => Promise<void>;
   addProduct?: (product: Ingredient) => Promise<boolean>;
+  editProduct?: (expected: Ingredient, next: Ingredient) => Promise<boolean>;
   editRecipe?: (expected: Recipe, ingredients: RecipeIngredient[]) => Promise<boolean>;
   changeWorkoutVariant?: (change: WorkoutVariantChange) => Promise<boolean>;
   draft: (key: string, value: unknown) => Promise<void>;

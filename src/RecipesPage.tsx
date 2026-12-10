@@ -1,7 +1,7 @@
 import { BookOpen, ChefHat, Heart, ListChecks, Pencil, Plus, RotateCw, Search, ShoppingBasket, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { macroKeys, parseNumber, scaleMacro, shoppingList } from './nutrition';
+import { macroKeys, parseNumber, scaleMacro, shoppingList, type Ingredient } from './nutrition';
 import { ProductForm } from './ProductForm';
 import { ingredientsForStep, type Recipe, type RecipeIngredient, type Step } from './recipes';
 import { useFit } from './state';
@@ -185,16 +185,27 @@ export function Cooking() {
 }
 
 export function IngredientsPage() {
-  const { data, addProduct } = useFit();
+  const { data, addProduct, editProduct } = useFit();
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
-  const filtered = data.book.products.filter(item => searchKey(item.name + ' ' + item.id).includes(searchKey(query)));
+  const [editing, setEditing] = useState<Ingredient>();
+  const matches = (item: Ingredient) => searchKey(item.name + ' ' + item.id).includes(searchKey(query));
+  const filtered = data.book.products.filter(item => item.id === editing?.id || matches(item));
   return <><PageHeader title="Baza składników" description={data.book.products.length + ' produktów'} back={{ to: '/', label: 'Przepisy' }}
-    actions={addProduct && !creating && <button className="button primary" type="button" onClick={() => setCreating(true)}><Plus size={18} /> Dodaj składnik do bazy</button>} />
-    {creating && addProduct && <ProductForm addProduct={addProduct} onCancel={() => setCreating(false)} onFinish={product => { setQuery(product.name); setCreating(false); }} />}
+    actions={addProduct && !creating && <button className="button primary" type="button" disabled={!!editing} onClick={() => setCreating(true)}><Plus size={18} /> Dodaj składnik do bazy</button>} />
+    {creating && addProduct && <ProductForm saveProduct={addProduct} onCancel={() => setCreating(false)} onFinish={product => { setQuery(product.name); setCreating(false); }} />}
     <label className="search"><Search size={20} /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Szukaj produktu" aria-label="Szukaj produktu" /></label>
     {!filtered.length && <Empty title="Brak pasujących składników" />}
-    <div className="list">{filtered.map(item => <article key={item.id} className="panel line-item"><div><strong>{item.name}</strong><small>Podstawa {num(item.basisAmount)} {item.basisUnit}</small></div><MacrosInline value={item.macro} /></article>)}</div>
+    <div className="list">{filtered.map(item => <article key={item.id} className="panel line-item flow">
+      <div className="line-item"><div><strong>{item.name}</strong><small>Podstawa {num(item.basisAmount)} {item.basisUnit}</small></div>
+        <div className="row"><MacrosInline value={item.macro} />
+          {editProduct && item.id !== editing?.id && <button className="icon-btn" type="button" disabled={creating || !!editing} aria-label={'Edytuj składnik ' + item.name}
+            onClick={() => setEditing(item)}><Pencil size={17} /></button>}
+        </div>
+      </div>
+      {editing?.id === item.id && editProduct && <ProductForm initial={editing} saveProduct={next => editProduct(editing, next)}
+        onCancel={() => setEditing(undefined)} onFinish={product => { if (!matches(product)) setQuery(product.name); setEditing(undefined); }} />}
+    </article>)}</div>
   </>;
 }
 

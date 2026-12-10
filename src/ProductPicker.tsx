@@ -13,7 +13,7 @@ export function ProductPicker({ onPick, onClose, products, addProduct }: {
   const matches = products.filter(item => searchKey(item.name).includes(searchKey(query)));
   return <div className="picker flow">
     <div className="section-heading"><h3>Baza składników</h3><button type="button" className="plain" onClick={onClose}>Zamknij</button></div>
-    {creating && addProduct ? <ProductForm addProduct={addProduct} onFinish={onPick} onCancel={() => setCreating(false)} /> : <>
+    {creating && addProduct ? <ProductForm saveProduct={addProduct} onFinish={onPick} onCancel={() => setCreating(false)} /> : <>
     {addProduct && <button className="button secondary" type="button" onClick={() => setCreating(true)}>Dodaj składnik do bazy</button>}
     <label className="search"><Search size={18} /><input type="search" autoFocus aria-label="Znajdź składnik" placeholder="Znajdź składnik" value={query} onChange={event => setQuery(event.target.value)} /></label>
     {!matches.length ? <p className="muted">Brak pasujących składników.</p> : <div className="picker-list">{matches.map(item =>
