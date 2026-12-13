@@ -5,6 +5,7 @@ import {
   ingredientMacro,
   macroDiscrepancy,
   parseNumber,
+  productNutritionBasis,
   recoverMealMacro,
   resizeEntry,
   restoreEntry,
@@ -59,6 +60,15 @@ const meal = (overrides: Partial<MealEntry> = {}): MealEntry => {
     ...overrides,
   };
 };
+
+it("normalizes catalog products to 100 g when the recorded units allow it", () => {
+  const product = { ...ingredient("test", 120, "g", macro(180)), basisAmount: 120 };
+  expect(productNutritionBasis(product)).toMatchObject({ amount: 100, unit: "g", macro: { kcal: 150 } });
+  const liquid = { ...product, basisAmount: 250, basisUnit: "ml" };
+  expect(productNutritionBasis(liquid)).toMatchObject({ amount: 100, unit: "ml", macro: { kcal: 72 } });
+  expect(productNutritionBasis({ ...liquid, equivalent: { amount: 200, unit: "g" } }))
+    .toMatchObject({ amount: 100, unit: "g", macro: { kcal: 90 } });
+});
 
 describe("nutrition domain", () => {
   it("parses Polish decimal commas and rejects non-finite values", () => {

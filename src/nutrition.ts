@@ -25,7 +25,10 @@ export interface Ingredient {
 export interface Snapshot {
   ingredients: Ingredient[];
   macro: Macro;
+  recipeWeight?: RecipeWeight;
 }
+
+export type RecipeWeight = { gramsPerPortion: number; estimated: boolean };
 
 export interface MealEntry {
   id: string;
@@ -40,6 +43,7 @@ export interface MealEntry {
   original: Snapshot;
   ingredients: Ingredient[];
   macro: Macro;
+  recipeWeight?: RecipeWeight;
   modified: boolean;
   createdAt: string;
   updatedAt: string;
@@ -122,6 +126,7 @@ function cloneSnapshot(snapshot: Snapshot): Snapshot {
   return {
     ingredients: snapshot.ingredients.map(cloneIngredient),
     macro: cloneMacro(snapshot.macro),
+    ...(snapshot.recipeWeight ? { recipeWeight: { ...snapshot.recipeWeight } } : {}),
   };
 }
 
@@ -230,6 +235,14 @@ export function convertIngredientAmount(ingredient: Ingredient, target: string):
 export function ingredientMacro(ingredient: Ingredient): Macro {
   const factor = ingredientScaleFactor(ingredient);
   return factor === null ? emptyMacro() : scaleMacro(ingredient.macro, factor);
+}
+
+export function productNutritionBasis(product: Ingredient) {
+  for (const unit of ['g', 'ml']) {
+    const serving = { ...product, amount: 100, unit };
+    if (ingredientScaleFactor(serving) !== null) return { amount: 100, unit, macro: ingredientMacro(serving) };
+  }
+  return { amount: product.basisAmount, unit: product.basisUnit, macro: product.macro };
 }
 
 export function sumIngredientMacros(ingredients: readonly Ingredient[]): Macro {
@@ -398,6 +411,7 @@ export function restoreEntry(entry: MealEntry, updatedAt: string = entry.updated
     original: cloneSnapshot(entry.original),
     ingredients: scaleIngredients(entry.original.ingredients, entry.portions),
     macro: scaleMacro(entry.original.macro, entry.portions),
+    recipeWeight: entry.original.recipeWeight,
     modified: false,
     updatedAt,
   };

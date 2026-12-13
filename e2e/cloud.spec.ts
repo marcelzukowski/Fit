@@ -262,8 +262,15 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     await phone.getByRole('link', { name: /Przepis testowy/ }).click();
     await phone.getByRole('link', { name: 'Edytuj przepis' }).click();
     const save = phone.getByRole('button', { name: 'Zapisz przepis' });
+    const batchWeight = phone.getByLabel('Masa całego gotowego dania (g)');
+    await expect(batchWeight).toHaveValue('320');
+    await batchWeight.fill('345');
+    await save.click();
+    await expect(page.getByText('Masa porcji · 345 g')).toBeVisible({ timeout: 5000 });
+    await phone.getByRole('link', { name: 'Edytuj przepis' }).click();
     await expect(save).toBeDisabled();
     await phone.getByLabel('Ilość: Ryż testowy').fill('0');
+    await expect(batchWeight).toHaveValue('');
     await expect(save).toBeDisabled();
     await phone.getByLabel('Ilość: Ryż testowy').fill('50,5');
     await phone.getByRole('button', { name: 'Podmień Marchew testowa' }).click();

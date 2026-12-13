@@ -160,9 +160,9 @@ function LegacyFitProvider({ children }: { children: ReactNode }) {
         return true;
       } catch { return false; }
     } : undefined,
-    editRecipe: data.mode === 'demo' ? async (expected, ingredients) => {
+    editRecipe: data.mode === 'demo' ? async (expected, ingredients, finalGrams) => {
       try {
-        await persist(state => ({ book: updateBookRecipe(state.book, expected, ingredients) }));
+        await persist(state => ({ book: updateBookRecipe(state.book, expected, ingredients, finalGrams) }));
         return true;
       } catch { return false; }
     } : undefined,

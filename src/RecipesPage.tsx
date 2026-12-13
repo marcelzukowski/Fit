@@ -1,9 +1,10 @@
 import { BookOpen, ChefHat, Heart, ListChecks, Pencil, Plus, RotateCw, Search, ShoppingBasket, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { macroKeys, parseNumber, scaleMacro, shoppingList, type Ingredient } from './nutrition';
+import { macroKeys, parseNumber, productNutritionBasis, scaleMacro, shoppingList, type Ingredient } from './nutrition';
 import { ProductForm } from './ProductForm';
 import { ingredientsForStep, type Recipe, type RecipeIngredient, type Step } from './recipes';
+import { recipeWeight } from './recipeWeight';
 import { useFit } from './state';
 import { Empty, MacroTiles, macroLabels, macroUnit, MacrosInline, num, PageHeader, searchKey, stamp, Stepper } from './ui';
 
@@ -27,6 +28,15 @@ export function RecipesPage() {
   const category = params.get('kategoria') ?? '';
   const onlyFavorites = params.has('ulubione');
   const categories = [...new Set(data.book.recipes.map(recipe => recipe.category))];
+  const nutrition = useMemo(() => new Map(data.book.recipes.map(recipe => {
+    const weight = recipeWeight(recipe);
+    return [recipe.id, weight && { ...weight, macro: scaleMacro(recipe.macro, 100 / weight.gramsPerPortion) }] as const;
+  })), [data.book.recipes]);
+  const recipeMacros = (recipe: Recipe) => {
+    const basis = nutrition.get(recipe.id);
+    return <><small className="muted">{basis ? (basis.estimated ? 'Na 100 g (szacunek)' : 'Na 100 g') : 'Na porcję'}</small>
+      <MacrosInline value={basis?.macro ?? recipe.macro} /></>;
+  };
   const visible = useMemo(() => {
     const q = searchKey(query.trim());
     const recipes = data.book.recipes.filter(recipe => {
@@ -35,17 +45,17 @@ export function RecipesPage() {
       if (q && ![recipe.name, ...recipe.ingredients.map(item => item.name)].some(x => searchKey(x).includes(q))) return false;
       return macroKeys.every(key => {
         const min = parseNumber(limits[key + '-min']), max = parseNumber(limits[key + '-max']);
-        const value = recipe.macro[key];
+        const value = nutrition.get(recipe.id)?.macro[key];
         return (min == null && max == null) || (value != null && (min == null || value >= min) && (max == null || value <= max));
       });
     });
     if (sort === 'name') recipes.sort((a, b) => a.name.localeCompare(b.name, 'pl'));
     if (sort !== 'name' && sort !== 'index') recipes.sort((a, b) => {
-      const first = a.macro[sort], second = b.macro[sort];
+      const first = nutrition.get(a.id)?.macro[sort], second = nutrition.get(b.id)?.macro[sort];
       return first == null ? (second == null ? 0 : 1) : second == null ? -1 : (first - second) * (sort === 'protein' ? -1 : 1);
     });
     return recipes;
-  }, [category, data.book.recipes, data.favorites, limits, onlyFavorites, query, sort]);
+  }, [category, data.book.recipes, data.favorites, limits, nutrition, onlyFavorites, query, sort]);
   const featured = visible.find(item => item.image);
   const remaining = visible.filter(item => item !== featured);
   const choose = (key: string) => setParams(key === 'ulubione' ? { ulubione: '1' } : key ? { kategoria: key } : {});
@@ -65,7 +75,7 @@ export function RecipesPage() {
           <button className="button secondary" aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={17} /> Filtry</button>
         </div>
       </div>
-      {filters && <section className="panel flow"><div className="section-heading"><h2>Filtry makro na porcję</h2><button className="plain" onClick={() => { setLimits({}); setSort('index'); }}>Wyczyść</button></div>
+      {filters && <section className="panel flow"><div className="section-heading"><h2>Filtry makro na 100 g</h2><button className="plain" onClick={() => { setLimits({}); setSort('index'); }}>Wyczyść</button></div>
         <label>Sortowanie<select value={sort} onChange={event => setSort(event.target.value as Sort)}>
           {Object.entries(sortOptions).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
         </select></label>
@@ -78,13 +88,13 @@ export function RecipesPage() {
       <div className="recipe-layout">{featured && <article className="featured recipe-card">
         <Link to={'/przepis/' + encodeURIComponent(featured.id)}><img src={featured.image} alt="" /><div className="card-content">
           <span className="overline">{featured.category} · {num(featured.batch)} porcje</span>
-          <h3>{featured.name}</h3><MacrosInline value={featured.macro} />
+          <h3>{featured.name}</h3>{recipeMacros(featured)}
         </div></Link><Favorite id={featured.id} />
       </article>}
       <div className={'recipe-list' + (featured ? '' : ' wide')}>{remaining.map(recipe => <article className="recipe-card compact" key={recipe.id}>
         <Link to={'/przepis/' + encodeURIComponent(recipe.id)}>
           <div className="recipe-symbol"><BookOpen size={23} strokeWidth={1.7} /></div>
-          <div><h3>{recipe.name}</h3><MacrosInline value={recipe.macro} /></div>
+          <div><h3>{recipe.name}</h3>{recipeMacros(recipe)}</div>
         </Link><Favorite id={recipe.id} />
       </article>)}</div></div>
       <p className="meta">{data.bookAt ? 'Odświeżono: ' + stamp(data.bookAt) : data.mode === 'demo' ? 'Książka demonstracyjna' : 'Kopia na tym urządzeniu'}</p>
@@ -101,6 +111,7 @@ export function RecipeDetail() {
   const [portions, setPortions] = useState(recipe?.batch ?? 1);
   const [checked, setChecked] = useState<number[]>([]);
   if (!recipe) return <><PageHeader title="Przepis" back={{ to: '/', label: 'Przepisy' }} /><Empty title="Przepis jest niedostępny" /></>;
+  const weight = recipeWeight(recipe);
   return <>
     <PageHeader title={recipe.name} description={recipe.category} back={{ to: '/', label: 'Przepisy' }} actions={<>
       {editRecipe && <Link className="button secondary" to={'/przepis/' + encodeURIComponent(recipe.id) + '/edytuj'}><Pencil size={17} /> Edytuj przepis</Link>}
@@ -114,7 +125,11 @@ export function RecipeDetail() {
           <MacroTiles value={scaleMacro(recipe.macro, portions)} />
           <div className="muted">Na porcję <MacrosInline value={recipe.macro} /></div>
           {recipe.macroIncomplete && <p className="muted">Makro obejmuje składniki z dostępnymi wartościami.</p>}
-          {recipe.finalGrams != null && <div className="muted">Na 100 g <MacrosInline value={scaleMacro(recipe.macro, recipe.batch * 100 / recipe.finalGrams)} /></div>}
+          {weight && <div className="muted">
+            {weight.estimated ? 'Na 100 g gotowego dania (szacunek)' : 'Na 100 g gotowego dania'}
+            <MacrosInline value={scaleMacro(recipe.macro, 100 / weight.gramsPerPortion)} />
+            <small>{weight.estimated ? 'Szacunkowa masa porcji' : 'Masa porcji'} · {num(weight.gramsPerPortion)} g</small>
+          </div>}
         </div>
         <div className="panel flow"><h2>Składniki</h2>{recipe.ingredients.map((item, index) => <label className="check-row" key={index}>
           <input type="checkbox" checked={checked.includes(index)} onChange={() => setChecked(checked.includes(index) ? checked.filter(i => i !== index) : [...checked, index])} />
@@ -196,16 +211,19 @@ export function IngredientsPage() {
     {creating && addProduct && <ProductForm saveProduct={addProduct} onCancel={() => setCreating(false)} onFinish={product => { setQuery(product.name); setCreating(false); }} />}
     <label className="search"><Search size={20} /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Szukaj produktu" aria-label="Szukaj produktu" /></label>
     {!filtered.length && <Empty title="Brak pasujących składników" />}
-    <div className="list">{filtered.map(item => <article key={item.id} className="panel line-item flow">
-      <div className="line-item"><div><strong>{item.name}</strong><small>Podstawa {num(item.basisAmount)} {item.basisUnit}</small></div>
-        <div className="row"><MacrosInline value={item.macro} />
+    <div className="list">{filtered.map(item => {
+      const basis = productNutritionBasis(item);
+      return <article key={item.id} className="panel line-item flow">
+      <div className="line-item"><div><strong>{item.name}</strong><small>Na {num(basis.amount)} {basis.unit}</small></div>
+        <div className="row"><MacrosInline value={basis.macro} />
           {editProduct && item.id !== editing?.id && <button className="icon-btn" type="button" disabled={creating || !!editing} aria-label={'Edytuj składnik ' + item.name}
             onClick={() => setEditing(item)}><Pencil size={17} /></button>}
         </div>
       </div>
       {editing?.id === item.id && editProduct && <ProductForm initial={editing} saveProduct={next => editProduct(editing, next)}
         onCancel={() => setEditing(undefined)} onFinish={product => { if (!matches(product)) setQuery(product.name); setEditing(undefined); }} />}
-    </article>)}</div>
+    </article>;
+    })}</div>
   </>;
 }
 

@@ -7,7 +7,7 @@ test('przepisy, gotowanie i lista zakupów', async ({ page }) => {
   expect(await page.locator('.featured img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await page.screenshot({ path: test.info().outputPath('przepisy.png'), fullPage: true });
   await page.getByRole('button', { name: 'Filtry' }).click();
-  await expect(page.getByText('Filtry makro na porcję')).toBeVisible();
+  await expect(page.getByText('Filtry makro na 100 g')).toBeVisible();
   await page.getByRole('button', { name: 'Filtry' }).click();
   await page.getByRole('link', { name: /Makaron z pomidorami i ziołami/ }).click();
   await expect(page.getByRole('heading', { name: 'Makaron z pomidorami i ziołami' })).toBeVisible();
@@ -26,6 +26,20 @@ test('przepisy, gotowanie i lista zakupów', async ({ page }) => {
   await expect(tomato).toBeChecked();
   await page.reload();
   await expect(tomato).toBeChecked();
+});
+
+test('masa gotowego dania przelicza porcję i makro w dzienniku', async ({ page }) => {
+  await page.goto('./#/przepis/demo-yoghurt');
+  await expect(page.getByText('Na 100 g gotowego dania (szacunek)')).toBeVisible();
+  await expect(page.getByText('Szacunkowa masa porcji · 300 g')).toBeVisible();
+  await page.getByRole('link', { name: 'Dodaj zjedzoną porcję' }).click();
+  await page.getByLabel('Zjedzona masa (g)').fill('150');
+  await expect(page.getByLabel('Zjedzone porcje')).toHaveValue('0,5');
+  await expect(page.getByText('93,5 kcal', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Dodaj do dziennika' }).click();
+  await expect(page.getByRole('heading', { name: 'Jogurt z borówkami' })).toBeVisible();
+  await page.getByRole('link', { name: /Jogurt z borówkami/ }).click();
+  await expect(page.getByLabel('Zjedzona masa (g)')).toHaveValue('150');
 });
 
 test('zjedzona porcja ma niezależny snapshot, a szablon da się ponownie wykorzystać', async ({ page }) => {

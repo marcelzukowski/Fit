@@ -34,12 +34,12 @@ export function updateWorkoutVariant(current: Pick<Workspace, 'tracker' | 'worko
     item.id === position.id ? { ...position, variants } : item) } };
 }
 
-export function updateBookRecipe(book: Book, expected: Recipe, ingredients: RecipeIngredient[]): Book {
+export function updateBookRecipe(book: Book, expected: Recipe, ingredients: RecipeIngredient[], finalGrams?: number | null): Book {
   const current = book.recipes.find(recipe => recipe.id === expected.id);
   if (!current || !cloudEqual(current, expected)) {
     throw new Error('Przepis zmienił się na innym urządzeniu. Wróć do szczegółów i otwórz aktualny przepis.');
   }
-  const updated = applyRecipeIngredients(current, ingredients);
+  const updated = applyRecipeIngredients(current, ingredients, finalGrams);
   return updated === current ? book : { ...book, recipes: book.recipes.map(recipe => recipe === current ? updated : recipe) };
 }
 

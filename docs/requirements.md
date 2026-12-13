@@ -10,10 +10,10 @@ Fit jest polskojęzyczną aplikacją dla jednej osoby. Działa jako PWA na telef
 
 ## Przepisy i żywienie
 
-- Katalog realizuje kategorie, wyszukiwanie po nazwie i składnikach, filtry i sortowanie makro, ulubione i opcjonalne zdjęcia. Makro standardowej porcji pozostaje stałe przy skalowaniu batcha. Makro z masy końcowej wymaga potwierdzonego pomiaru.
+- Katalog realizuje kategorie, wyszukiwanie po nazwie i składnikach, filtry i sortowanie makro na 100 g, ulubione i opcjonalne zdjęcia. Fit używa pomiaru masy gotowego przepisu, jeśli go zapisano. W pozostałych przepisach pokazuje jawnie oznaczony szacunek albo wartości na porcję, gdy brakuje danych. Produkty z porównywalnymi jednostkami masy są wyświetlane na 100 g.
 - Tryb gotowania pokazuje kolejne kroki i udokumentowane przypisania składników. Lista zakupów sumuje id produktu z zgodnymi jednostkami.
 - Dziennik według Europe/Warsaw obejmuje przepisy, produkty, wpisy ręczne, własne posiłki i szablony. Pozwala edytować i usuwać historię oraz określać niezależne cele obowiązujące od daty.
-- Wpis przechowuje niezależne snapshoty. Można modyfikować skład, jednostki z wiarygodnym przelicznikiem i zjedzone porcje oraz przywracać oryginał. Braki w makro pozostają jawne. Aktualizacja książki albo szablonu nie przelicza historii.
+- Wpis przechowuje niezależne snapshoty. Można modyfikować skład, jednostki z wiarygodnym przelicznikiem i zjedzone porcje oraz przywracać oryginał. Przy znanej lub szacowanej masie przepisu można wpisać też zjedzone gramy. Braki w makro pozostają jawne. Aktualizacja książki albo szablonu nie przelicza historii.
 - W gotowym przepisie można zmienić ilość składnika oraz dodać, usunąć lub podmienić składnik. Podgląd pokazuje makro jednej porcji, a zapis synchronizuje zmiany w prywatnej książce.
 
 ## Trening i waga

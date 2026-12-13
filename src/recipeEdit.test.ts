@@ -34,6 +34,13 @@ describe('recipe edit helpers', () => {
     expect(result.steps).toEqual(original.steps);
   });
 
+  it('can update or clear measured batch weight without changing ingredients or macro', () => {
+    const original = recipe();
+    expect(applyRecipeIngredients(original, original.ingredients, 420)).toEqual({ ...original, finalGrams: 420 });
+    expect(applyRecipeIngredients(original, original.ingredients, null)).toEqual({ ...original, finalGrams: null });
+    expect(() => applyRecipeIngredients(original, original.ingredients, 0)).toThrow(RangeError);
+  });
+
   it('allows an unchanged legacy ingredient with unknown amount and macro', () => {
     const legacy = item({ amount: null, macro: macro(null, 10, null, 5) });
     const result = applyRecipeIngredients(recipe([legacy]), [legacy]);

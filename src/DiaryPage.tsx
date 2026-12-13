@@ -4,12 +4,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { DiaryOperation } from './diary';
 import {
   convertIngredientAmount, dayBalance, emptyMacro, entryMacroDiscrepancy, goalForDate, ingredientMacro, macroKeys, type Ingredient,
-  type MealEntry, parseNumber, type QuickMealTemplate, recoverMealMacro, resizeEntry, restoreEntry, scaleIngredients, scaleMacro,
+  type MealEntry, parseNumber, productNutritionBasis, type QuickMealTemplate, recoverMealMacro, resizeEntry, restoreEntry, scaleIngredients, scaleMacro,
   sumIngredientMacros, warsawDate, warsawTime,
 } from './nutrition';
 import { MacroFields, ProductForm, validMacroValues } from './ProductForm';
 import { ProductPicker } from './ProductPicker';
 import type { Recipe } from './recipes';
+import { estimateRecipeWeight, recipeWeight } from './recipeWeight';
 import { useFit } from './state';
 import { dateLabel, Empty, macroLabels, MacroTiles, macroUnit, MacrosInline, MenuLink, num, PageHeader, searchKey, shiftDate } from './ui';
 
@@ -95,6 +96,13 @@ const toTemplate = (meal: MealEntry, id: string, createdAt = new Date().toISOStr
 });
 type BookDraft = { enabled: boolean; steps: { id: string; text: string }[] };
 
+function mealFromRecipe(meal: MealEntry, recipe: Recipe): MealEntry {
+  const weight = recipeWeight(recipe);
+  return { ...meal, name: recipe.name, sourceType: 'recipe', recipeId: recipe.id, recipeWeight: weight,
+    original: { ingredients: structuredClone(recipe.ingredients), macro: recipe.macro, recipeWeight: weight },
+    ingredients: structuredClone(recipe.ingredients), macro: recipe.macro };
+}
+
 export function MealPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
@@ -112,8 +120,7 @@ export function MealPage() {
     if (cached) return recoverMealMacro(cached);
     if (original) return structuredClone(recoverMealMacro(original));
     const item = newMeal(date);
-    if (recipe) return { ...item, name: recipe.name, sourceType: 'recipe', recipeId: recipe.id, original: { ingredients: structuredClone(recipe.ingredients), macro: recipe.macro },
-      ingredients: structuredClone(recipe.ingredients), macro: recipe.macro };
+    if (recipe) return mealFromRecipe(item, recipe);
     if (chosenTemplate) return { ...item, name: chosenTemplate.name, sourceType: 'template', templateId: chosenTemplate.id, portions: chosenTemplate.portions,
       original: { ingredients: scaleIngredients(chosenTemplate.ingredients, 1 / chosenTemplate.portions), macro: scaleMacro(chosenTemplate.macro, 1 / chosenTemplate.portions) },
       ingredients: structuredClone(chosenTemplate.ingredients), macro: chosenTemplate.macro };
@@ -121,6 +128,7 @@ export function MealPage() {
   });
   const [expected] = useState(() => cached && !isNew ? (data.drafts[draftKey + ':expected'] as MealEntry | undefined) ?? original : original);
   const [portions, setPortions] = useState(() => String(meal.portions).replace('.', ','));
+  const [grams, setGrams] = useState<string>();
   const [picker, setPicker] = useState<Selection | null>(isNew && !recipe && !chosenTemplate && !cached ? 'recipe' : null);
   const [showChoices, setShowChoices] = useState(isNew && !recipe && !chosenTemplate && !cached);
   const [query, setQuery] = useState('');
@@ -132,6 +140,8 @@ export function MealPage() {
   const backTo = params.get('z')?.startsWith('/przepis/') ? params.get('z')! : '/dziennik?data=' + meal.date;
   const singleProduct = meal.sourceType === 'product' && meal.ingredients.length <= 1;
   const ownRecipe = isNew && meal.sourceType === 'quick' && data.mode !== 'google';
+  const weight = meal.recipeWeight ?? (!meal.modified ? meal.original.recipeWeight : undefined);
+  const gramsPerPortion = weight && Number.isFinite(weight.gramsPerPortion) && weight.gramsPerPortion > 0 ? weight.gramsPerPortion : undefined;
 
   const change = (next: MealEntry) => {
     setMeal(next);
@@ -145,7 +155,7 @@ export function MealPage() {
     if (kind === 'recipe') {
       const item = data.book.recipes.find(item => item.id === key);
       if (!item) return;
-      Object.assign(next, { name: item.name, recipeId: item.id, ingredients: structuredClone(item.ingredients), macro: item.macro, original: { ingredients: structuredClone(item.ingredients), macro: item.macro } });
+      Object.assign(next, mealFromRecipe(next, item));
     }
     if (kind === 'template') {
       const item = data.diary.templates.find(item => item.id === key);
@@ -156,8 +166,10 @@ export function MealPage() {
     if (kind === 'product') {
       const item = pickedProduct ?? data.book.products.find(item => item.id === key);
       if (!item) return;
-      const macro = ingredientMacro(item);
-      Object.assign(next, { name: item.name, ingredients: [{ ...item }], macro, original: { ingredients: [{ ...item }], macro } });
+      const basis = productNutritionBasis(item);
+      const serving = basis.amount !== null && basis.unit ? { ...item, amount: basis.amount, unit: basis.unit } : item;
+      const macro = ingredientMacro(serving);
+      Object.assign(next, { name: item.name, ingredients: [{ ...serving }], macro, original: { ingredients: [{ ...serving }], macro } });
     }
     setPortions(String(next.portions).replace('.', ','));
     setShowChoices(false);
@@ -176,11 +188,13 @@ export function MealPage() {
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
     if (submitting) return;
+    const enteredGrams = gramsPerPortion !== undefined && grams !== undefined ? Number(parseNumber(grams)) / gramsPerPortion : undefined;
     if (!meal.name.trim() || !meal.date || !meal.time || parseNumber(portions) == null || parseNumber(portions)! <= 0 ||
+      (enteredGrams !== undefined && (!Number.isFinite(enteredGrams) || enteredGrams <= 0)) ||
       meal.ingredients.some(item => item.amount != null && item.amount < 0) ||
       (meal.sourceType === 'manual' && !validMacroValues(meal.macro)) ||
       ((meal.sourceType === 'quick' || singleProduct) && (!meal.ingredients.length || meal.ingredients.some(item => !(item.optional && item.amount === null) && !(item.amount != null && item.amount > 0))))) {
-      setError('Uzupełnij nazwę, datę, godzinę, dodatnią liczbę porcji i poprawne wartości posiłku.');
+      setError('Uzupełnij nazwę, datę, godzinę oraz poprawną ilość i wartości posiłku.');
       return;
     }
     setError('');
@@ -202,6 +216,8 @@ export function MealPage() {
         };
         next.sourceType = 'recipe';
         next.recipeId = newRecipe.id;
+        next.recipeWeight = recipeWeight(newRecipe);
+        next.original.recipeWeight = next.recipeWeight;
       }
       const operations: DiaryOperation[] = [{ kind: 'meal', id: next.id, next, expected: expected ?? null }];
       if (saveTemplate) {
@@ -219,7 +235,12 @@ export function MealPage() {
       {picker === 'product' ? <ProductPicker products={data.book.products} addProduct={addProduct} onPick={item => select('product', undefined, item)} onClose={() => setPicker('recipe')} /> : <>
       <label className="search"><Search size={18} /><input type="search" aria-label="Szukaj źródła posiłku" placeholder="Szukaj po nazwie" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <div className="picker-list">{(picker === 'template' ? data.diary.templates : data.book.recipes)
-        .filter(item => searchKey(item.name).includes(searchKey(query))).map(item => <button className="list-choice" key={item.id} onClick={() => select(picker ?? 'recipe', item.id)}>{item.name}<MacrosInline value={item.macro} /></button>)}</div>
+        .filter(item => searchKey(item.name).includes(searchKey(query))).map(item => {
+          const basis = 'batch' in item ? recipeWeight(item) : undefined;
+          return <button className="list-choice" key={item.id} onClick={() => select(picker ?? 'recipe', item.id)}>{item.name}<span>
+            {basis ? (basis.estimated ? 'Na 100 g (szacunek) · ' : 'Na 100 g · ') : 'batch' in item ? 'Na porcję · ' : ''}
+            <MacrosInline value={basis ? scaleMacro(item.macro, 100 / basis.gramsPerPortion) : item.macro} /></span></button>;
+        })}</div>
       </>}
     </div>
   </>;
@@ -238,12 +259,25 @@ export function MealPage() {
           <label>Data<input type="date" required value={meal.date} onChange={event => change({ ...meal, date: event.target.value })} /></label>
           <label>Godzina<input type="time" required value={meal.time} onChange={event => change({ ...meal, time: event.target.value })} /></label>
           <label>Rodzaj posiłku<select value={meal.mealType} onChange={event => change({ ...meal, mealType: event.target.value })}>{types.map(type => <option key={type}>{type}</option>)}</select></label>
+          {gramsPerPortion !== undefined && <label>Zjedzona masa (g)<input inputMode="decimal" required value={grams ?? num(gramsPerPortion * meal.portions)} onChange={event => {
+            const value = event.target.value;
+            setGrams(value);
+            const quantity = parseNumber(value);
+            if (quantity == null || quantity <= 0) return;
+            const nextPortions = quantity / gramsPerPortion;
+            if (!Number.isFinite(nextPortions) || nextPortions <= 0) return;
+            setPortions(nextPortions >= 0.01 ? num(nextPortions) : String(nextPortions).replace('.', ','));
+            change(resizeEntry(meal, nextPortions));
+            setEditorKey(editorKey + 1);
+          }} /></label>}
           {!singleProduct && <label>Zjedzone porcje<input inputMode="decimal" required value={portions} onChange={event => {
             const value = event.target.value; setPortions(value);
+            setGrams(undefined);
             const number = parseNumber(value);
             if (number != null && number > 0) { change(resizeEntry(meal, number)); setEditorKey(editorKey + 1); }
           }} /></label>}
         </div>
+        {gramsPerPortion !== undefined && <p className="muted">{weight?.estimated ? 'Szacunkowa masa porcji' : 'Masa porcji'} · {num(gramsPerPortion)} g</p>}
         {meal.sourceType === 'manual' ? <MacroFields key={editorKey} macro={meal.macro} onChange={macro => change({ ...meal, macro, modified: !isNew,
           original: isNew ? { ingredients: [], macro: scaleMacro(macro, 1 / meal.portions) } : meal.original })} /> : <>
           <h3>Aktualne makro</h3><MacroTiles value={meal.macro} />
@@ -256,7 +290,7 @@ export function MealPage() {
               fat: meal.macro.fat == null || meal.original.macro.fat == null ? null : meal.macro.fat - meal.original.macro.fat * meal.portions,
             }} /></div>}
             {isRecipe && macroKeys.some(key => Math.abs(discrepancy[key] ?? 0) > (key === 'kcal' ? 5 : 2)) && <p className="status info">Makro przepisu różni się od sumy znanych wartości składników.</p>}
-            {meal.modified && <button className="button secondary" type="button" onClick={() => { change(restoreEntry(meal)); setEditorKey(editorKey + 1); }}>Przywróć oryginał</button>}
+            {meal.modified && <button className="button secondary" type="button" onClick={() => { change(restoreEntry(meal)); setGrams(undefined); setEditorKey(editorKey + 1); }}>Przywróć oryginał</button>}
           </>}
         </>}
         {ownRecipe && <>
@@ -288,10 +322,18 @@ export function MealPage() {
       </section>
       {meal.sourceType !== 'manual' && <section className="panel">
         <IngredientEditor key={editorKey} items={meal.ingredients} original={isRecipe || meal.sourceType === 'template' ? currentOriginal : undefined}
-          products={data.book.products} single={singleProduct} change={ingredients => change({ ...meal, ingredients,
-            name: isNew && singleProduct && meal.name === meal.ingredients[0]?.name ? ingredients[0]?.name ?? meal.name : meal.name,
-            macro: sumIngredientMacros(ingredients), modified: true,
-          })} />
+          products={data.book.products} single={singleProduct} change={ingredients => {
+            const linkedRecipe = isRecipe && data.book.recipes.find(item => item.id === meal.recipeId);
+            const estimate = isRecipe ? estimateRecipeWeight({
+              name: meal.name, category: linkedRecipe ? linkedRecipe.category : undefined,
+              ingredients: scaleIngredients(ingredients, 1 / meal.portions), steps: linkedRecipe ? linkedRecipe.steps : [],
+            }) : undefined;
+            setGrams(undefined);
+            change({ ...meal, ingredients, recipeWeight: estimate === undefined ? undefined : { gramsPerPortion: estimate, estimated: true },
+              name: isNew && singleProduct && meal.name === meal.ingredients[0]?.name ? ingredients[0]?.name ?? meal.name : meal.name,
+              macro: sumIngredientMacros(ingredients), modified: true,
+            });
+          }} />
       </section>}
     </form>
   </>;

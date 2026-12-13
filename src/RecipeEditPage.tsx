@@ -15,7 +15,7 @@ const quantityText = (amount: number | null) => amount?.toString().replace('.', 
 const quantityNumber = (text: string) => /^(?:\d+(?:[,.]\d*)?|[,.]\d+)$/.test(text.trim()) ? parseNumber(text) : null;
 
 function RecipeIngredientsForm({ recipe, products, save, to, addProduct }: {
-  recipe: Recipe; products: Ingredient[]; save: (expected: Recipe, ingredients: RecipeIngredient[]) => Promise<boolean>; to: string;
+  recipe: Recipe; products: Ingredient[]; save: (expected: Recipe, ingredients: RecipeIngredient[], finalGrams?: number | null) => Promise<boolean>; to: string;
   addProduct?: (product: Ingredient) => Promise<boolean>;
 }) {
   const navigate = useNavigate();
@@ -24,6 +24,7 @@ function RecipeIngredientsForm({ recipe, products, save, to, addProduct }: {
   const [picker, setPicker] = useState<Picker>();
   const [newKey, setNewKey] = useState<number>();
   const [saving, setSaving] = useState(false);
+  const [weightText, setWeightText] = useState<string>();
   const nextKey = useRef(recipe.ingredients.length);
 
   const needsQuantity = (row: Row) => row.picked || row.quantity !== quantityText(row.ingredient.amount);
@@ -34,7 +35,9 @@ function RecipeIngredientsForm({ recipe, products, save, to, addProduct }: {
   const changed = !cloudEqual(original.ingredients, ingredients);
   const stale = !cloudEqual(recipe, original);
   const preview = !rows.length ? { macro: emptyMacro(), incomplete: false } : recipeMacroPreview(ingredients);
-  const canSave = changed && !stale && rows.length > 0 && !rows.some(invalidQuantity) && !picker && !saving;
+  const weight = weightText === undefined ? undefined : quantityNumber(weightText);
+  const invalidWeight = !!weightText?.trim() && !(weight != null && weight > 0);
+  const canSave = (changed || (weight !== undefined && weight !== original.finalGrams)) && !invalidWeight && !stale && rows.length > 0 && !rows.some(invalidQuantity) && !picker && !saving;
 
   const select = (product: Ingredient) => {
     if (picker?.kind === 'add') {
@@ -57,13 +60,14 @@ function RecipeIngredientsForm({ recipe, products, save, to, addProduct }: {
     nextKey.current = recipe.ingredients.length;
     setNewKey(undefined);
     setPicker(undefined);
+    setWeightText(undefined);
   };
   const productPicker = <ProductPicker products={products} addProduct={addProduct} onPick={select} onClose={() => setPicker(undefined)} />;
   return <form className="detail-grid" onSubmit={async event => {
     event.preventDefault();
     if (!canSave) return;
     setSaving(true);
-    try { if (await save(original, ingredients)) navigate(to, { replace: true }); }
+    try { if (await save(original, ingredients, weight)) navigate(to, { replace: true }); }
     finally { setSaving(false); }
   }}>
     <section className="panel flow" aria-label="Składniki przepisu">
@@ -100,7 +104,9 @@ function RecipeIngredientsForm({ recipe, products, save, to, addProduct }: {
       {changed && preview.incomplete && <p className="status info">Podgląd obejmuje znane wartości. Część ilości lub wartości odżywczych jest nieznana.</p>}
       {rows.some(invalidQuantity) && <p className="status info">Wpisz dodatnią ilość w zaznaczonych polach.</p>}
       {changed && original.steps.length > 0 && <p className="muted">Przed gotowaniem sprawdź nazwy składników i ilości wymienione w treści kroków.</p>}
-      {changed && original.finalGrams != null && <p className="muted">Po zmianie składu Fit usunie poprzednią masę gotowego dania.</p>}
+      <label>Masa całego gotowego dania (g)<input inputMode="decimal" value={weightText ?? (changed ? '' : quantityText(original.finalGrams))}
+        onChange={event => setWeightText(event.target.value)} aria-invalid={invalidWeight} /></label>
+      <p className="muted">Podaj wagę wszystkich {original.batch} porcji po przygotowaniu. Puste pole pozwala użyć szacunku.</p>
       {stale && <div className="status info flow"><p>Na innym urządzeniu zapisano nowszy przepis. Wczytanie go zastąpi edytowany skład.</p>
         <button type="button" className="button secondary" onClick={reload}>Wczytaj aktualny przepis</button></div>}
       <div className="row">

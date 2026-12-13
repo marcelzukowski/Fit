@@ -36,8 +36,9 @@ export function recipeMacroPreview(ingredients: RecipeIngredient[]): { macro: Ma
   return { macro, incomplete };
 }
 
-export function applyRecipeIngredients(recipe: Recipe, ingredients: RecipeIngredient[]): Recipe {
+export function applyRecipeIngredients(recipe: Recipe, ingredients: RecipeIngredient[], finalGrams?: number | null): Recipe {
   if (!ingredients.length) throw new RangeError('Przepis musi zawierać co najmniej jeden składnik.');
+  if (finalGrams != null && (!Number.isFinite(finalGrams) || finalGrams <= 0)) throw new RangeError('Masa gotowego dania musi być większa od zera.');
 
   const unmatched = [...recipe.ingredients];
   const matchedOriginals: Array<RecipeIngredient | undefined> = [];
@@ -55,7 +56,7 @@ export function applyRecipeIngredients(recipe: Recipe, ingredients: RecipeIngred
     const original = recipe.ingredients[index];
     return !original || !sameIngredient(original, ingredient);
   });
-  if (!changed) return recipe;
+  if (!changed) return finalGrams === undefined || finalGrams === recipe.finalGrams ? recipe : { ...recipe, finalGrams };
 
   const normalized = ingredients.map((ingredient, index) => {
     const original = matchedOriginals[index];
@@ -64,7 +65,7 @@ export function applyRecipeIngredients(recipe: Recipe, ingredients: RecipeIngred
       : ingredient;
   });
   const preview = recipeMacroPreview(normalized);
-  return { ...recipe, ingredients: normalized, macro: preview.macro, macroIncomplete: preview.incomplete || undefined, finalGrams: null };
+  return { ...recipe, ingredients: normalized, macro: preview.macro, macroIncomplete: preview.incomplete || undefined, finalGrams: finalGrams ?? null };
 }
 
 export function recipeIngredientFromProduct(product: Ingredient, previous?: RecipeIngredient): RecipeIngredient {
