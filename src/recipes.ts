@@ -78,30 +78,52 @@ export function parseProducts(rows: Row[]): Ingredient[] {
   });
 }
 
+export function parseRecipeSteps(rows: Row[], ingredientHeader: number): Step[] {
+  const stepsHeader = rows.findIndex((row, index) => index > ingredientHeader && /^przygotowanie\s*$/i.test(text(row[0])));
+  const steps: Step[] = [];
+  const add = (number: number, instruction: string) => {
+    const body = instruction.trim();
+    if (Number.isSafeInteger(number) && number > 0 && body && !/BRAK TREŚCI W ORYGINALE/i.test(body)
+      && !steps.some(step => step.number === number)) {
+      steps.push({ number, title: 'Krok ' + number, text: body });
+    }
+  };
+  if (stepsHeader >= 0) {
+    for (const row of rows.slice(stepsHeader + 1)) {
+      const first = text(row[0]);
+      const second = text(row[1]);
+      if (!first && !second) continue;
+      const number = parseNumber(row[0]);
+      if (number != null && Number.isInteger(number) && number > 0 && second) {
+        add(number, second);
+        continue;
+      }
+      const inline = first.match(/^(?:Krok\s+)?(\d+)\s*(?:[—–•:-]|\.(?=\s))\s*(.+)$/is);
+      if (inline) {
+        add(Number(inline[1]), inline[2]);
+        continue;
+      }
+      // A new labeled section ends the preparation list.
+      if (first && !/^\d+$/.test(first)) break;
+    }
+  }
+  if (!steps.length) {
+    for (const row of rows.slice(ingredientHeader + 1)) {
+      for (const match of text(row[8]).matchAll(/(?:^|\n)\s*(?:Krok\s+)?(\d+)\s*(?:[•:–—-]|\.(?=\s))\s*([\s\S]*?)(?=\n\s*(?:Krok\s+)?\d+\s*(?:[•:–—-]|\.(?=\s))|$)/gi)) {
+        add(Number(match[1]), match[2]);
+      }
+    }
+  }
+  return steps.sort((a, b) => a.number - b.number);
+}
+
 export function parseRecipe(record: ReturnType<typeof recipeIndex>['records'][number], rows: Row[], products: Map<string, Ingredient>): Recipe {
   const header = rows.findIndex(row => /^składnik$/i.test(text(row[0])) && /jednostka/i.test(text(row[2])));
   if (header < 0) throw new Error('brak tabeli składników');
   const batch = parseNumber(rows[1]?.[7]) ?? parseNumber(record.batchLabel.match(/^\d+(?:[,.]\d+)?/)?.[0]);
   if (batch == null || batch <= 0) throw new Error('brak liczby porcji batcha');
   const stepsHeader = rows.findIndex((row, index) => index > header && /^przygotowanie\s*$/i.test(text(row[0])));
-  const steps: Step[] = [];
-  for (const row of rows.slice(stepsHeader < 0 ? rows.length : stepsHeader + 1)) {
-    const number = parseNumber(row[0]);
-    const instruction = text(row[1]);
-    if (number != null && Number.isInteger(number) && number > 0 && instruction) {
-      steps.push({ number, title: 'Krok ' + number, text: instruction });
-    }
-  }
-  if (!steps.length) {
-    for (const row of rows.slice(header + 1)) {
-      for (const match of text(row[8]).matchAll(/Krok\s+(\d+)\s*[•:–-]\s*([\s\S]*?)(?=\n\s*Krok\s+\d+\s*[•:–-]|$)/gi)) {
-        if (!/BRAK TREŚCI W ORYGINALE/i.test(match[2]) && !steps.some(step => step.number === Number(match[1]))) {
-          steps.push({ number: Number(match[1]), title: 'Krok ' + match[1], text: match[2].trim() });
-        }
-      }
-    }
-  }
-  steps.sort((a, b) => a.number - b.number);
+  const steps = parseRecipeSteps(rows, header);
   const ingredients: RecipeIngredient[] = [];
   let previousWasItem = false;
   for (const row of rows.slice(header + 1, stepsHeader < 0 ? undefined : stepsHeader)) {

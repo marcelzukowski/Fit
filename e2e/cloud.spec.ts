@@ -373,6 +373,8 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     await phone.getByLabel('Ilość: Nasiona testowe prażone').fill('80');
     const saveToBook = phone.getByRole('checkbox', { name: 'Zapisz też w książce przepisów' });
     await saveToBook.click();
+    await phone.getByRole('button', { name: 'Dodaj do dziennika' }).click();
+    await expect(phone.getByRole('alert')).toHaveText('Dodaj co najmniej jeden etap przygotowania, aby zapisać przepis w książce.');
     await phone.getByRole('textbox', { name: 'Krok 1', exact: true }).fill('Odmierz składnik.');
     await phone.getByRole('button', { name: 'Dodaj krok' }).click();
     await phone.getByRole('textbox', { name: 'Krok 2', exact: true }).fill('Wymieszaj.');

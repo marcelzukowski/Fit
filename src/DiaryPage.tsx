@@ -197,6 +197,12 @@ export function MealPage() {
       setError('Uzupełnij nazwę, datę, godzinę oraz poprawną ilość i wartości posiłku.');
       return;
     }
+    const saveToBook = ownRecipe && bookDraft.enabled;
+    const instructions = saveToBook ? bookDraft.steps.map(step => step.text.trim()).filter(Boolean) : [];
+    if (saveToBook && !instructions.length) {
+      setError('Dodaj co najmniej jeden etap przygotowania, aby zapisać przepis w książce.');
+      return;
+    }
     setError('');
     setSubmitting(true);
     try {
@@ -208,11 +214,11 @@ export function MealPage() {
         }
       }
       let newRecipe: Recipe | undefined;
-      if (ownRecipe && bookDraft.enabled) {
+      if (saveToBook) {
         newRecipe = {
           id: 'recipe-' + next.id, name: next.name, category: 'Własne', description: '', batch: 1, portionLabel: '1 porcja', finalGrams: null,
           ingredients: next.original.ingredients, macro: next.original.macro, macroIncomplete: macroKeys.some(key => next.original.macro[key] === null) || undefined,
-          steps: bookDraft.steps.map(step => step.text.trim()).filter(Boolean).map((text, index) => ({ number: index + 1, title: 'Krok ' + (index + 1), text })),
+          steps: instructions.map((text, index) => ({ number: index + 1, title: 'Krok ' + (index + 1), text })),
         };
         next.sourceType = 'recipe';
         next.recipeId = newRecipe.id;
