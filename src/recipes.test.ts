@@ -1,8 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { parseRecipeSteps, type Row } from './recipes';
+import { parseRecipe, parseRecipeSteps, parseRecipeSummary, type Row } from './recipes';
 
 const row = (a: Row[number], b: Row[number] = null, i: Row[number] = null): Row =>
   [a, b, null, null, null, null, null, null, i];
+
+describe('recipe portion summaries', () => {
+  const record = {
+    id: '1', name: 'Test', category: 'Lunch', tab: 'Test', portionLabel: 'Całość',
+    macro: { kcal: 800, protein: 40, carbs: 80, fat: 20 }, batchLabel: '4',
+  };
+  const rows: Row[] = [
+    [], [null, null, null, null, null, null, null, 4],
+    ['Porcja', 'kcal', 'Białko [g]', 'Węglowodany [g]', 'Tłuszcz [g]'],
+    ['1 porcja', 200, 10, 20, 5], [],
+    ['Składnik', 'Ilość', 'Jednostka'], ['Ryż', 400, 'g'],
+  ];
+
+  it('prefers the tab portion summary while dividing batch ingredients', () => {
+    const recipe = parseRecipe(record, rows, new Map());
+    expect(recipe.portionLabel).toBe('1 porcja');
+    expect(recipe.macro).toEqual({ kcal: 200, protein: 10, carbs: 20, fat: 5 });
+    expect(recipe.ingredients[0].amount).toBe(100);
+  });
+
+  it('keeps missing portion values unknown and falls back only without a summary', () => {
+    const partial = rows.map(r => [...r]);
+    partial[3][2] = '';
+    expect(parseRecipe(record, partial, new Map()).macro).toEqual({ kcal: 200, protein: null, carbs: 20, fat: 5 });
+    expect(parseRecipe(record, partial, new Map()).macroIncomplete).toBe(true);
+    const legacy = rows.filter((_, index) => index !== 2);
+    expect(parseRecipeSummary(legacy)).toBeNull();
+    expect(parseRecipe(record, legacy, new Map()).macro).toEqual(record.macro);
+  });
+});
 
 describe('parseRecipeSteps', () => {
   it('reads mixed preparation layouts and prefers them over column I', () => {

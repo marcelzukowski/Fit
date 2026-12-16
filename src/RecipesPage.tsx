@@ -122,6 +122,7 @@ export function RecipeDetail() {
         {recipe.image && <img className="detail-photo" src={recipe.image} alt="" />}
         <p>{recipe.description}</p>
         <div className="panel flow"><div className="section-heading"><h2>Przygotowywane porcje</h2><Stepper label="Liczba porcji" value={portions} onChange={setPortions} /></div>
+          <h3>Razem dla {num(portions)} porcji</h3>
           <MacroTiles value={scaleMacro(recipe.macro, portions)} />
           <div className="muted">Na porcję <MacrosInline value={recipe.macro} /></div>
           {recipe.macroIncomplete && <p className="muted">Makro obejmuje składniki z dostępnymi wartościami.</p>}

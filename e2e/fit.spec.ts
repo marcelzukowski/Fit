@@ -11,6 +11,13 @@ test('przepisy, gotowanie i lista zakupów', async ({ page }) => {
   await page.getByRole('button', { name: 'Filtry' }).click();
   await page.getByRole('link', { name: /Makaron z pomidorami i ziołami/ }).click();
   await expect(page.getByRole('heading', { name: 'Makaron z pomidorami i ziołami' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Razem dla 2 porcji' })).toBeVisible();
+  await expect(page.locator('.macro-tile').filter({ hasText: 'Kalorie' })).toContainText('962,86 kcal');
+  await expect(page.getByText(/^481,43 kcal · B/)).toBeVisible();
+  await page.getByRole('link', { name: 'Dodaj zjedzoną porcję' }).click();
+  await expect(page.getByLabel('Zjedzone porcje')).toHaveValue('1');
+  await expect(page.locator('.macro-tile').filter({ hasText: 'Kalorie' })).toContainText('481,43 kcal');
+  await page.getByRole('link', { name: 'Wróć', exact: true }).click();
   await page.getByRole('button', { name: 'Zwiększ: Liczba porcji' }).click();
   await expect(page.getByLabel('Liczba porcji', { exact: true })).toHaveText('3');
   await page.screenshot({ path: test.info().outputPath('przepis.png'), fullPage: true });

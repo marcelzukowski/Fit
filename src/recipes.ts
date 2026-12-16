@@ -26,6 +26,16 @@ export const macro = (cells: (Cell | undefined)[]): Macro => ({
 });
 export const quote = (title: string) => "'" + title.replaceAll("'", "''") + "'";
 
+/** Read the explicit per-portion summary, when the recipe tab has one. */
+export function parseRecipeSummary(rows: Row[]): { portionLabel: string; macro: Macro } | null {
+  const index = rows.findIndex(row => /^porcja$/i.test(text(row[0]))
+    && /^kcal$/i.test(text(row[1])) && /^białko(?:\s*\[g\])?$/i.test(text(row[2]))
+    && /^węglowodany(?:\s*\[g\])?$/i.test(text(row[3])) && /^tłuszcz(?:\s*\[g\])?$/i.test(text(row[4])));
+  if (index < 0) return null;
+  const values = rows[index + 1] ?? [];
+  return { portionLabel: text(values[0]), macro: macro(values.slice(1, 5)) };
+}
+
 export function recipeIndex(rows: Row[], formulas: Row[], tabs: Tab[]) {
   if (text(rows[2]?.[0]) !== 'Danie' || text(rows[2]?.[7]) !== 'Kategoria') {
     throw new Error('Spis przepisów: nieoczekiwany nagłówek w wierszu 3.');
@@ -148,7 +158,12 @@ export function parseRecipe(record: ReturnType<typeof recipeIndex>['records'][nu
   }
   if (!ingredients.length) throw new Error('pusta tabela składników');
   const finalGrams = rows.flatMap(row => /^masa końcowa(?: \[g\])?$/i.test(text(row[0])) ? [parseNumber(row[1])] : []).find(value => value != null && value > 0) ?? null;
-  return { ...record, batch, description: text(rows[4]?.[0]), finalGrams, steps, ingredients };
+  const summary = parseRecipeSummary(rows);
+  return { ...record, ...(summary ? {
+    portionLabel: summary.portionLabel || record.portionLabel,
+    macro: summary.macro,
+    macroIncomplete: Object.values(summary.macro).some(value => value == null) || undefined,
+  } : {}), batch, description: text(rows[4]?.[0]), finalGrams, steps, ingredients };
 }
 
 export function ingredientsForStep(recipe: Recipe, step: Step) {
