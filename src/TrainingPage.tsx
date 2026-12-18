@@ -97,8 +97,15 @@ function HistorySession({ entries, editable = false }: { entries: HistoryEntry[]
     if (editing) { void save(); return; }
     setRows(entries.map(clone)); setOriginal(entries); setEditing(true);
   }}>{editing ? <><Save size={16} /> Zapisz korekty</> : 'Popraw zapis'}</button>}</div>}
-    {(editing ? rows : entries).map((entry, rowIndex) => <div className="line-item flow" key={entry.number}><div><strong>{variantName(data.tracker.positions, entry.variantId) ?? (entry.variantId || 'Ćwiczenie archiwalne')}</strong><span className="chip">{entry.mode === 'Freestyle' ? 'Freestyle' : entry.day}</span></div><p>{entry.sets.map((set, index) => `S${index + 1}: ${set.kg == null ? entry.loadType : num(set.kg)} × ${set.reps}${set.rir == null ? '' : ` · RIR ${num(set.rir)}`}${set.note ? ' · ' + set.note : ''}`).join(' / ') || entry.result}</p>
-      {editing && <><SetEditor sets={entry.sets} onChange={sets => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, sets } : item))} loadType={entry.loadType} /><label className="field">Ustawienia<input value={entry.settings} onChange={e => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, settings: e.target.value } : item))} /></label><label className="field">Notatki<textarea value={entry.notes} onChange={e => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, notes: e.target.value } : item))} /></label></>}</div>)}
+    {(editing ? rows : entries).map((entry, rowIndex) => {
+      const exercise = exerciseNames(data.tracker.positions, entry.variantId);
+      return <div className="line-item flow" key={entry.number}>
+        <div className="row"><div><h2>{exercise?.name ?? (entry.variantId || 'Ćwiczenie archiwalne')}</h2>
+          {exercise && <small>{exercise.variant}</small>}</div><span className="chip">{entry.mode === 'Freestyle' ? 'Freestyle' : entry.day}</span></div>
+        <p>{entry.sets.map((set, index) => `S${index + 1}: ${set.kg == null ? entry.loadType : num(set.kg)} × ${set.reps}${set.rir == null ? '' : ` · RIR ${num(set.rir)}`}${set.note ? ' · ' + set.note : ''}`).join(' / ') || entry.result}</p>
+      {editing && <><SetEditor sets={entry.sets} onChange={sets => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, sets } : item))} loadType={entry.loadType} /><label className="field">Ustawienia<input value={entry.settings} onChange={e => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, settings: e.target.value } : item))} /></label><label className="field">Notatki<textarea value={entry.notes} onChange={e => setRows(current => current.map((item, index) => index === rowIndex ? { ...item, notes: e.target.value } : item))} /></label></>}
+      </div>;
+    })}
   </section>;
 }
 
@@ -116,10 +123,14 @@ export function HistoryPage() {
     {!sessions.size ? <Empty title="Brak pasujących wpisów" /> : <div className="list">{[...sessions].map(([id, group]) => <Link className="line-item training-history-row" to={'/historia/' + encodeURIComponent(id)} key={id}><div><strong>{group[0].day || 'Sesja'} · {dateLabel(group[0].date)}</strong><p className="muted">{group.length} {group.length === 1 ? 'ćwiczenie' : group.length < 5 ? 'ćwiczenia' : 'ćwiczeń'} · {group.map(h => variantName(data.tracker.positions, h.variantId) ?? h.variantId).join(', ')}</p></div><span className="button secondary">Szczegóły</span></Link>)}</div>}</section></>;
 }
 
-function variantName(positions: Position[], id: string) {
+function exerciseNames(positions: Position[], id: string) {
   const position = positions.find(item => item.variants.some(variant => variant.id === id));
   const variant = position?.variants.find(item => item.id === id);
-  return position && variant ? variantDisplayName(position, variant) : undefined;
+  return position && variant ? { name: position.name, variant: variantDisplayName(position, variant) } : undefined;
+}
+
+function variantName(positions: Position[], id: string) {
+  return exerciseNames(positions, id)?.variant;
 }
 
 export function PlanPage() {

@@ -192,11 +192,16 @@ test('wariant można edytować podczas sesji', async ({ page }) => {
   await decrease.click();
   await expect(weight).toHaveValue('5');
   await page.getByRole('button', { name: 'Podsumowanie treningu' }).last().click();
+  const exerciseSummary = page.locator('#workout-summary article').filter({ hasText: 'Wiosłowanie hantlami na ławce' });
+  await expect(exerciseSummary.getByRole('heading', { name: 'Wiosłowanie na maszynie' })).toBeVisible();
+  await expect(exerciseSummary.locator('h2 + p')).toHaveText('Wiosłowanie hantlami na ławce');
   await expect(page.getByText('1 z 3 serii · 27,5 kg × 12')).toBeVisible();
   await page.getByRole('button', { name: 'Pomiń ćwiczenia bez potwierdzonych serii' }).click();
   await page.getByRole('button', { name: 'Zakończ trening' }).click();
   await expect(page.getByText('1 ćwiczenie · Wiosłowanie hantlami na ławce')).toBeVisible();
   await page.getByRole('link', { name: /Wiosłowanie hantlami na ławce/ }).click();
+  await expect(page.getByRole('heading', { name: 'Wiosłowanie na maszynie' })).toBeVisible();
+  await expect(page.locator('h2 + small')).toHaveText('Wiosłowanie hantlami na ławce');
   await expect(page.getByText(/27,5 × 12/)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('szczegoly-sesji.png'), fullPage: true });
 });

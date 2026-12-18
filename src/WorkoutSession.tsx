@@ -233,9 +233,12 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
     <p className="muted" role="status">Wykonane pozycje: {completed.length} z {positions.length}</p>
     {confirm ? <section className="flow" id="workout-summary">
       {positions.map(position => {
+        const result = results.get(position.id);
+        const variant = variantFor(position, result);
         const sets = confirmedSets(position);
         return <article className={'panel flow workout-exercise-summary' + (complete(position) ? ' workout-complete' : '')} key={position.id}>
-          <h2>{position.name}</h2><p>{results.get(position.id) === null ? 'Pominięto' : !sets.length ? 'Do uzupełnienia' :
+          <div><h2>{position.name}</h2>{variant && <p className="muted">{variantDisplayName(position, variant)}</p>}</div>
+          <p>{result === null ? 'Pominięto' : !sets.length ? 'Do uzupełnienia' :
             `${sets.length} z ${workoutPlannedSetCount(position)} serii · ${summary(sets)}`}</p>
         </article>;
       })}
