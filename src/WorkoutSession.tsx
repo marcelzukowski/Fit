@@ -55,10 +55,14 @@ function WorkoutSet({ index, total, set, variant, stepKg, draft, confirm }: {
     const active = document.activeElement;
     if (active instanceof HTMLInputElement && active.form === event.currentTarget.form) event.preventDefault();
   };
-  const adjust = (key: 'kg' | 'reps', direction: number) => {
+  const adjust = (key: 'kg' | 'reps', direction: number, form: HTMLFormElement | null) => {
+    const input = form?.elements.namedItem(key);
+    const text = input instanceof HTMLInputElement ? input.value.trim() : numericText(current[key]);
+    const base = parseNumber(text);
+    if (text && base === null) return;
     const step = key === 'kg' ? stepKg : 1;
-    const value = Math.max(0, Math.round(((current[key] ?? 0) + step * direction) * 1000) / 1000);
-    if (value !== current[key]) draft({ ...current, [key]: value, done: false });
+    const value = Math.max(0, Math.round(((base ?? 0) + step * direction) * 1000) / 1000);
+    if (value !== set[key] || changed) draft({ ...current, [key]: value, done: false });
     setKgText(undefined);
     setRepsText(undefined);
   };
@@ -67,8 +71,8 @@ function WorkoutSet({ index, total, set, variant, stepKg, draft, confirm }: {
     return <div className="workout-number">
       <label htmlFor={fieldId + '-' + key}>{label}</label>
       <div className="workout-number-control">
-        <button className="icon-btn" type="button" aria-label={'Zmniejsz ' + label} onPointerDown={keepInputFocused} onClick={() => adjust(key, -1)}><Minus size={16} /></button>
-        <input id={fieldId + '-' + key} aria-label={label} inputMode={kg ? 'decimal' : 'numeric'}
+        <button className="icon-btn" type="button" aria-label={'Zmniejsz ' + label} onPointerDown={keepInputFocused} onClick={event => adjust(key, -1, event.currentTarget.form)}><Minus size={16} /></button>
+        <input id={fieldId + '-' + key} name={key} aria-label={label} inputMode={kg ? 'decimal' : 'numeric'}
           value={raw ?? numericText(kg ? set.kg : set.reps || null)} onChange={event => {
             if (kg) setKgText(event.target.value); else setRepsText(event.target.value);
           }} onBlur={event => {
@@ -77,7 +81,7 @@ function WorkoutSet({ index, total, set, variant, stepKg, draft, confirm }: {
             setKgText(undefined);
             setRepsText(undefined);
           }} />
-        <button className="icon-btn" type="button" aria-label={'Zwiększ ' + label} onPointerDown={keepInputFocused} onClick={() => adjust(key, 1)}><Plus size={16} /></button>
+        <button className="icon-btn" type="button" aria-label={'Zwiększ ' + label} onPointerDown={keepInputFocused} onClick={event => adjust(key, 1, event.currentTarget.form)}><Plus size={16} /></button>
       </div>
     </div>;
   };
