@@ -135,7 +135,7 @@ export function createWorkoutResult(position: Position, history: HistoryEntry[],
   return {
     variantId: selected?.id ?? '',
     sets: suggestion.sets,
-    settings: suggestion.last?.settings.trim() || selected?.settings.trim() || '',
+    settings: selected?.preferSettings ? selected.settings.trim() : suggestion.last?.settings.trim() || selected?.settings.trim() || '',
     notes: '',
   };
 }

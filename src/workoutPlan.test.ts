@@ -106,6 +106,12 @@ describe('workout plan suggestions', () => {
     expect(createWorkoutResult(position, [older, latest]).settings).toBe('Ustawienie ostatniej sesji');
   });
 
+  it('uses the explicitly updated variant settings ahead of older history in a new session', () => {
+    const updated = makeVariant({ settings: 'Podparcie 3', preferSettings: true });
+    expect(createWorkoutResult(makePosition(updated), [makeHistory()]).settings).toBe('Podparcie 3');
+    expect(createWorkoutResult(makePosition({ ...updated, settings: '' }), [makeHistory()]).settings).toBe('');
+  });
+
   it('adds the configured increment to every load and resets reps only after all planned sets reach the ceiling', () => {
     const variant = makeVariant({ increment: 1.25 });
     const position = makePosition(variant);

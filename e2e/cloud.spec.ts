@@ -197,13 +197,16 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     const newOption = variantSelect.getByRole('option', { name: /Wariant testowy/ });
     await expect(newOption).toHaveJSProperty('selected', true);
     const variantId = await variantSelect.inputValue();
-    await page.getByRole('button', { name: 'Zmień nazwę' }).click();
+    await page.getByRole('button', { name: 'Edytuj wariant' }).click();
     await page.getByLabel('Nazwa wariantu').fill('Nazwany wariant testowy');
-    await page.getByRole('button', { name: 'Zapisz nazwę' }).click();
+    await page.getByLabel('Ustawienia wariantu').fill('Siedzisko 4');
+    await page.getByLabel('Skok ciężaru (kg)').fill('1,25');
+    await page.getByRole('button', { name: 'Zapisz wariant' }).click();
     await expect(variantSelect.getByRole('option', { name: /Nazwany wariant testowy/ })).toHaveJSProperty('selected', true);
     await expect(variantSelect).toHaveValue(variantId);
+    await expect(phone.getByLabel('Ustawienia', { exact: true })).toHaveValue('Siedzisko 4');
     expect(state.records.find(record => record.id === 'synthetic-position')).toMatchObject({
-      value: { variants: expect.arrayContaining([expect.objectContaining({ id: variantId, name: 'Nazwany wariant testowy' })]) },
+      value: { variants: expect.arrayContaining([expect.objectContaining({ id: variantId, name: 'Nazwany wariant testowy', settings: 'Siedzisko 4', increment: 1.25 })]) },
     });
     const load = phone.getByLabel('Ciężar (kg)', { exact: true });
     const plus = phone.getByRole('button', { name: 'Zwiększ Ciężar (kg)', exact: true });
@@ -217,13 +220,13 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     try {
       await plus.tap();
       await expect(load).toBeFocused();
-      await expect(load).toHaveValue('27,5');
+      await expect(load).toHaveValue('26,25');
       await expect(phone.getByRole('link', { name: '1 do zapisu', exact: true })).toBeVisible();
       expect(await phone.evaluate(() => window.scrollY)).toBe(scrollBefore);
     } finally { releaseWorkoutWrite(); holdWorkoutWrite = undefined; }
-    await expect(page.getByLabel('Ciężar (kg)', { exact: true })).toHaveValue('27,5');
+    await expect(page.getByLabel('Ciężar (kg)', { exact: true })).toHaveValue('26,25');
     await page.getByRole('button', { name: 'Potwierdź serię 1' }).click();
-    await expect(phone.getByText(/27,5 kg × 12/)).toBeVisible({ timeout: 5000 });
+    await expect(phone.getByText(/26,25 kg × 12/)).toBeVisible({ timeout: 5000 });
     await page.getByRole('link', { name: 'Więcej', exact: true }).click();
     await page.getByRole('main').getByRole('link', { name: /Ustawienia/ }).click();
     const download = page.waitForEvent('download');
@@ -232,7 +235,7 @@ test('konto po ponownym otwarciu, waga i aktywny trening na dwóch urządzeniach
     const zip = unzipSync(new Uint8Array(await readFile(await file.path())));
     expect(JSON.parse(strFromU8(zip['fit.json'])).data).toMatchObject({
       tracker: { weights: [{ kg: 71.25 }] },
-      workout: { results: { 'synthetic-position': { sets: [{ reps: 12, kg: 27.5 }] } } },
+      workout: { results: { 'synthetic-position': { sets: [{ reps: 12, kg: 26.25 }] } } },
     });
     expect(strFromU8(zip['fit.json'])).not.toContain('synthetic-refresh');
     await page.getByRole('link', { name: 'Trening', exact: true }).click();

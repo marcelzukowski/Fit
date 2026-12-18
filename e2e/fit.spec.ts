@@ -137,7 +137,7 @@ test('waga pozwala poprawić jedyny pomiar dnia i używać sześciu zakresów', 
   await expect(page.getByRole('link', { name: /71,5 kg/ })).toHaveCount(1);
 });
 
-test('nowy wariant można zapisać i zmienić jego nazwę podczas sesji', async ({ page }) => {
+test('wariant można edytować podczas sesji', async ({ page }) => {
   await page.goto('./#/trening');
   await page.getByLabel('Dzień planu').selectOption('Upper');
   await page.getByRole('button', { name: 'Rozpocznij trening' }).click();
@@ -150,11 +150,17 @@ test('nowy wariant można zapisać i zmienić jego nazwę podczas sesji', async 
   const selected = first.getByRole('combobox', { name: 'Wariant', exact: true }).locator('option:checked');
   await expect(selected).toHaveText('Wiosłowanie na ławce');
   const id = await selected.getAttribute('value');
-  await first.getByRole('button', { name: 'Zmień nazwę' }).click();
+  await first.getByRole('button', { name: 'Edytuj wariant' }).click();
   await first.getByLabel('Nazwa wariantu').fill('Wiosłowanie hantlami na ławce');
-  await first.getByRole('button', { name: 'Zapisz nazwę' }).click();
+  await expect(first.getByLabel('Ustawienia wariantu')).toHaveValue('Podparcie 2');
+  await first.getByLabel('Ustawienia wariantu').fill('Podparcie 3');
+  await first.getByLabel('Skok ciężaru (kg)').fill('0');
+  await expect(first.getByRole('button', { name: 'Zapisz wariant' })).toBeDisabled();
+  await first.getByLabel('Skok ciężaru (kg)').fill('1,25');
+  await first.getByRole('button', { name: 'Zapisz wariant' }).click();
   await expect(selected).toHaveText('Wiosłowanie hantlami na ławce');
   await expect(selected).toHaveAttribute('value', id!);
+  await expect(first.getByLabel('Ustawienia', { exact: true })).toHaveValue('Podparcie 3');
   const sessionUrl = page.url();
   await page.goto('./#/plan');
   await expect(page.getByText('Wiosłowanie hantlami na ławce', { exact: false })).toBeVisible();
@@ -162,6 +168,13 @@ test('nowy wariant można zapisać i zmienić jego nazwę podczas sesji', async 
   await first.getByLabel('Ciężar (kg)', { exact: true }).fill('27,5');
   await first.getByLabel('Powtórzenia', { exact: true }).fill('12');
   await first.getByRole('button', { name: 'Potwierdź serię 1' }).click();
+  await first.getByRole('button', { name: 'Zwiększ Ciężar (kg)' }).click();
+  await expect(first.getByLabel('Ciężar (kg)', { exact: true })).toHaveValue('1,25');
+  await first.getByRole('button', { name: 'Edytuj wariant' }).click();
+  await first.getByLabel('Ustawienia wariantu').fill('Podparcie 4');
+  await first.getByRole('button', { name: 'Zapisz wariant' }).click();
+  await expect(first.getByRole('button', { name: 'Edytuj serię 1' })).toContainText('27,5 kg × 12');
+  await expect(first.getByLabel('Ustawienia', { exact: true })).toHaveValue('Podparcie 4');
   await page.getByRole('button', { name: 'Podsumowanie treningu' }).last().click();
   await expect(page.getByText('1 z 3 serii · 27,5 kg × 12')).toBeVisible();
   await page.getByRole('button', { name: 'Pomiń ćwiczenia bez potwierdzonych serii' }).click();

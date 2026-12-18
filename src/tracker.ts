@@ -2,7 +2,7 @@ export type Cell = string | number | boolean | null;
 export type SetResult = { kg: number | null; reps: number; rir: number | null; note?: string; done?: boolean };
 export type Variant = {
   id: string; positionId: string; label: string; name: string; status: 'active' | 'archived';
-  equipment: string; settings: string; technique: string; loadType: string; increment: number | null; notes?: string;
+  equipment: string; settings: string; preferSettings?: boolean; technique: string; loadType: string; increment: number | null; notes?: string;
 };
 export type Position = {
   id: string; day: string; weekday: string; order: number; name: string; muscle: string; goal: string;

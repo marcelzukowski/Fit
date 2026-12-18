@@ -5,6 +5,7 @@ import { parseNumber } from './nutrition';
 import { useFit } from './state';
 import type { HistoryEntry, Position, SetResult, Variant, Workout } from './tracker';
 import { dateLabel, num, PageHeader, searchKey } from './ui';
+import { cloudEqual } from './workspace';
 import { createWorkoutResult, currentWorkoutPositions, isWorkoutSetDone, isWorkoutSetReady, suggestWorkout, variantDisplayName, withoutVariantLetter, workoutPlannedSetCount, type WorkoutResult } from './workoutPlan';
 
 export function nextVariantLabel(variants: Variant[]) {
@@ -100,21 +101,22 @@ function WorkoutText({ label, value, change, multiline = false }: {
   return <label className="field">{label}{multiline ? <textarea {...props} /> : <input {...props} />}</label>;
 }
 
-function VariantForm({ variant, position, rename, cancel, save }: {
-  variant?: Variant; position: Position; rename: boolean; cancel: () => void; save: (variant: Variant) => Promise<boolean>;
+function VariantForm({ variant, position, editing, cancel, save }: {
+  variant?: Variant; position: Position; editing: boolean; cancel: () => void; save: (variant: Variant) => Promise<boolean>;
 }) {
-  const [name, setName] = useState(rename ? withoutVariantLetter(variant?.name ?? '') : '');
-  const [settings, setSettings] = useState('');
+  const [name, setName] = useState(editing ? withoutVariantLetter(variant?.name ?? '') : '');
+  const [settings, setSettings] = useState(editing ? variant?.settings ?? '' : '');
   const [loadType, setLoadType] = useState(variant?.loadType || 'kg');
   const [increment, setIncrement] = useState(variant?.increment == null ? '' : numericText(variant.increment));
   const [busy, setBusy] = useState(false);
   const step = parseNumber(increment);
-  const invalidIncrement = !rename && loadType !== 'BW' && !!increment.trim() && !(step && step > 0);
-  const duplicate = position.variants.some(item => (!rename || item.id !== variant?.id) && searchKey(item.name) === searchKey(name.trim()));
+  const invalidIncrement = loadType !== 'BW' && !!increment.trim() && !(step !== null && step > 0);
+  const duplicate = position.variants.some(item => (!editing || item.id !== variant?.id) && searchKey(item.name) === searchKey(name.trim()));
   return <form className="workout-variant-form flow" onSubmit={async event => {
     event.preventDefault();
     if (!name.trim() || duplicate || busy || invalidIncrement) return;
-    const updated: Variant = rename && variant ? { ...variant, name: name.trim() } : {
+    const updated: Variant = editing && variant ? { ...variant, name: name.trim(), settings: settings.trim(),
+      increment: loadType === 'BW' ? variant.increment : step } : {
       id: crypto.randomUUID(), positionId: position.id, name: name.trim(), label: nextVariantLabel(position.variants),
       status: 'active', settings: settings.trim(), loadType, increment: loadType === 'BW' ? null : step, equipment: '', technique: '',
     };
@@ -122,19 +124,17 @@ function VariantForm({ variant, position, rename, cancel, save }: {
     try { if (await save(updated)) cancel(); }
     finally { setBusy(false); }
   }}>
-    <h3>{rename ? 'Zmień nazwę' : 'Nowy wariant'}</h3>
+    <h3>{editing ? 'Edytuj wariant' : 'Nowy wariant'}</h3>
     <label>Nazwa wariantu<input value={name} onChange={event => setName(event.target.value)} required /></label>
-    {!rename && <>
-      <label>Ustawienia nowego wariantu<input value={settings} onChange={event => setSettings(event.target.value)} /></label>
-      <label>Typ obciążenia<select value={loadType} onChange={event => setLoadType(event.target.value)}>
-        <option>kg</option><option>BW</option><option>BW + kg</option>
-      </select></label>
-      {loadType !== 'BW' && <label>Skok ciężaru (kg)<input inputMode="decimal" value={increment} onChange={event => setIncrement(event.target.value)} placeholder="2,5" /></label>}
-    </>}
+    <label>{editing ? 'Ustawienia wariantu' : 'Ustawienia nowego wariantu'}<input value={settings} onChange={event => setSettings(event.target.value)} /></label>
+    {!editing && <label>Typ obciążenia<select value={loadType} onChange={event => setLoadType(event.target.value)}>
+      <option>kg</option><option>BW</option><option>BW + kg</option>
+    </select></label>}
+    {loadType !== 'BW' && <label>Skok ciężaru (kg)<input inputMode="decimal" value={increment} onChange={event => setIncrement(event.target.value)} placeholder="2,5" /></label>}
     {duplicate && <p className="status info">W tym ćwiczeniu jest już wariant o tej nazwie.</p>}
     {invalidIncrement && <p className="status info">Podaj dodatni skok ciężaru.</p>}
     <div className="row"><button className="button primary" disabled={busy || !name.trim() || duplicate || invalidIncrement}>
-      {rename ? 'Zapisz nazwę' : 'Dodaj wariant'}</button><button type="button" className="button secondary" onClick={cancel}>Anuluj</button></div>
+      {editing ? 'Zapisz wariant' : 'Dodaj wariant'}</button><button type="button" className="button secondary" onClick={cancel}>Anuluj</button></div>
   </form>;
 }
 
@@ -154,7 +154,7 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
   const [working, setWorking] = useState<Workout>();
   const [confirm, setConfirm] = useState(false);
   const [expanded, setExpanded] = useState<string>();
-  const [variantEditor, setVariantEditor] = useState<{ id: string; rename: boolean }>();
+  const [variantEditor, setVariantEditor] = useState<{ id: string; original?: Variant }>();
   const [message, setMessage] = useState('');
   const workout = working ?? saved;
   const positions = currentWorkoutPositions(workout, data.tracker.positions);
@@ -180,18 +180,34 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
   const setResult = (id: string, value: WorkoutResult | null) => updateWorkout({ ...workout, positions, results: { ...workout.results, [id]: value } });
   const switchVariant = (position: Position, variant: Variant) => {
     if (confirmedSets(position).length && !window.confirm('Zmiana wariantu zastąpi wyniki tego ćwiczenia w bieżącym treningu.')) return;
+    setVariantEditor(undefined);
     setResult(position.id, createWorkoutResult(position, history, variant));
   };
-  const saveVariant = async (position: Position, variant: Variant, rename: boolean) => {
+  const saveVariant = async (position: Position, variant: Variant, original?: Variant) => {
     if (!changeWorkoutVariant) return false;
     const expectedPosition = data.tracker.positions.find(item => item.id === position.id);
     if (!expectedPosition) { setMessage('Pozycja nie jest już dostępna w planie.'); return false; }
-    if (!rename && confirmedSets(position).length && !window.confirm('Nowy wariant zastąpi wyniki tego ćwiczenia w bieżącym treningu.')) return false;
-    const variants = rename ? position.variants.map(item => item.id === variant.id ? variant : item) : [...position.variants, variant];
+    if (original && !cloudEqual(expectedPosition.variants.find(item => item.id === variant.id), original)) {
+      setMessage('Wariant zmienił się na innym urządzeniu. Anuluj edycję i otwórz go ponownie.'); return false;
+    }
+    if (!original && confirmedSets(position).length && !window.confirm('Nowy wariant zastąpi wyniki tego ćwiczenia w bieżącym treningu.')) return false;
+    const settingsChanged = original !== undefined && variant.settings !== original.settings;
+    const updated = settingsChanged ? { ...variant, preferSettings: true } : variant;
+    const variants = original ? position.variants.map(item => item.id === variant.id ? updated : item) : [...position.variants, updated];
     const withVariant = { ...position, variants };
-    const next = { ...workout, positions: positions.map(item => item.id === position.id ? withVariant : item),
-      results: rename ? workout.results : { ...workout.results, [position.id]: createWorkoutResult(withVariant, history, variant) } };
-    return changeWorkoutVariant({ expectedWorkout: workout, workout: next, expectedPosition, variant });
+    const currentResult = results.get(position.id);
+    const nextResults = { ...workout.results };
+    if (!original) {
+      nextResults[position.id] = createWorkoutResult(withVariant, history, updated);
+    } else if (settingsChanged && currentResult?.variantId === variant.id) {
+      const previous = position.variants.find(item => item.id === variant.id) ?? original;
+      const initialSettings = createWorkoutResult(position, history, previous).settings;
+      if (currentResult.settings === initialSettings || currentResult.settings === previous.settings) {
+        nextResults[position.id] = { ...currentResult, settings: updated.settings };
+      }
+    }
+    const next = { ...workout, positions: positions.map(item => item.id === position.id ? withVariant : item), results: nextResults };
+    return changeWorkoutVariant({ expectedWorkout: workout, workout: next, expectedPosition, variant: updated });
   };
   const finish = async () => {
     if (unstarted.length || !recorded.length) return;
@@ -260,11 +276,16 @@ export function WorkoutSession({ saved }: { saved: Workout }) {
               }}>{!variant && <option value="">Wybierz wariant</option>}{position.variants.filter(item => item.status === 'active' || item.id === result.variantId).map(item =>
                 <option key={item.id} value={item.id}>{variantDisplayName(position, item)}</option>)}</select></label>
               {changeWorkoutVariant && <div className="row">
-                <button className="plain" type="button" onClick={() => setVariantEditor({ id: position.id, rename: false })}>Nowy wariant</button>
-                {variant && <button className="plain" type="button" onClick={() => setVariantEditor({ id: position.id, rename: true })}>Zmień nazwę</button>}
+                <button className="plain" type="button" onClick={() => setVariantEditor({ id: position.id })}>Nowy wariant</button>
+                {variant && <button className="plain" type="button" onClick={() => {
+                  setMessage('');
+                  setVariantEditor({ id: position.id, original: data.tracker.positions.find(item => item.id === position.id)?.variants.find(item => item.id === variant.id) ?? variant });
+                }}>Edytuj wariant</button>}
               </div>}
-              {variantEditor?.id === position.id && <VariantForm key={String(variantEditor.rename)} variant={variant} position={position} rename={variantEditor.rename}
-                cancel={() => setVariantEditor(undefined)} save={item => saveVariant(position, item, variantEditor.rename)} />}
+              {variantEditor?.id === position.id && <VariantForm key={variantEditor.original?.id ?? 'new'}
+                variant={variantEditor.original ?? variant}
+                position={position} editing={!!variantEditor.original}
+                cancel={() => setVariantEditor(undefined)} save={item => saveVariant(position, item, variantEditor.original)} />}
               {variant && <>
                 <div className="workout-suggestion flow"><strong>Propozycja na dziś</strong><p>{proposed.text}</p>
                   {proposed.last && <p className="muted">Poprzednio{proposed.last.date ? ` (${dateLabel(proposed.last.date)})` : ''}: {summary(proposed.last.sets)}</p>}

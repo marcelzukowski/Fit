@@ -1,8 +1,9 @@
 import { BookOpen, ChefHat, Heart, ListChecks, Pencil, Plus, RotateCw, Search, ShoppingBasket, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { macroKeys, parseNumber, productNutritionBasis, scaleMacro, shoppingList, type Ingredient } from './nutrition';
 import { ProductForm } from './ProductForm';
+import { ProductPicker } from './ProductPicker';
 import { ingredientsForStep, type Recipe, type RecipeIngredient, type Step } from './recipes';
 import { recipeWeight } from './recipeWeight';
 import { useFit } from './state';
@@ -23,11 +24,17 @@ export function RecipesPage() {
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(false);
+  const [choosingIngredient, setChoosingIngredient] = useState(false);
+  const ingredientFilterButton = useRef<HTMLButtonElement>(null);
   const [sort, setSort] = useState<Sort>('index');
   const [limits, setLimits] = useState<Record<string, string>>({});
   const category = params.get('kategoria') ?? '';
   const onlyFavorites = params.has('ulubione');
   const categories = [...new Set(data.book.recipes.map(recipe => recipe.category))];
+  const ingredients = useMemo(() => {
+    const ids = new Set(params.getAll('skladnik'));
+    return data.book.products.filter(product => ids.has(product.id));
+  }, [data.book.products, params]);
   const nutrition = useMemo(() => new Map(data.book.recipes.map(recipe => {
     const weight = recipeWeight(recipe);
     return [recipe.id, weight && { ...weight, macro: scaleMacro(recipe.macro, 100 / weight.gramsPerPortion) }] as const;
@@ -43,6 +50,7 @@ export function RecipesPage() {
       if (category && recipe.category !== category) return false;
       if (onlyFavorites && !data.favorites.includes(recipe.id)) return false;
       if (q && ![recipe.name, ...recipe.ingredients.map(item => item.name)].some(x => searchKey(x).includes(q))) return false;
+      if (!ingredients.every(product => recipe.ingredients.some(item => item.id === product.id))) return false;
       return macroKeys.every(key => {
         const min = parseNumber(limits[key + '-min']), max = parseNumber(limits[key + '-max']);
         const value = nutrition.get(recipe.id)?.macro[key];
@@ -55,10 +63,28 @@ export function RecipesPage() {
       return first == null ? (second == null ? 0 : 1) : second == null ? -1 : (first - second) * (sort === 'protein' ? -1 : 1);
     });
     return recipes;
-  }, [category, data.book.recipes, data.favorites, limits, nutrition, onlyFavorites, query, sort]);
+  }, [category, data.book.recipes, data.favorites, ingredients, limits, nutrition, onlyFavorites, query, sort]);
   const featured = visible.find(item => item.image);
   const remaining = visible.filter(item => item !== featured);
-  const choose = (key: string) => setParams(key === 'ulubione' ? { ulubione: '1' } : key ? { kategoria: key } : {});
+  const choose = (key: string) => {
+    const next = new URLSearchParams(params);
+    next.delete('kategoria');
+    next.delete('ulubione');
+    if (key === 'ulubione') next.set('ulubione', '1');
+    else if (key) next.set('kategoria', key);
+    setParams(next);
+  };
+  const setIngredients = (ids: string[]) => {
+    const next = new URLSearchParams(params);
+    next.delete('skladnik');
+    ids.forEach(id => next.append('skladnik', id));
+    setParams(next);
+  };
+  const closeIngredientPicker = () => {
+    setChoosingIngredient(false);
+    ingredientFilterButton.current?.focus();
+  };
+  const catalogSearch = params.toString();
   return <>
     <PageHeader title="Co dziś gotujemy?" description="Twoja książka przepisów" actions={<>
       <Link to="/skladniki" className="button secondary"><ListChecks size={17} /> Baza składników</Link>
@@ -74,6 +100,21 @@ export function RecipesPage() {
           </div>
           <button className="button secondary" aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={17} /> Filtry</button>
         </div>
+        {!!data.book.products.length && <>
+          <div className="chips">
+            <button type="button" className="button secondary" ref={ingredientFilterButton} aria-expanded={choosingIngredient}
+              onClick={() => setChoosingIngredient(!choosingIngredient)}><Plus size={17} /> Filtruj po składnikach</button>
+            {ingredients.map(product => <button type="button" className="chip active" key={product.id}
+              aria-label={'Usuń z filtra składnik ' + product.name}
+              onClick={() => setIngredients(ingredients.filter(item => item.id !== product.id).map(item => item.id))}>{product.name}<X size={14} /></button>)}
+            {ingredients.length > 1 && <button type="button" className="plain" onClick={() => setIngredients([])}>Wyczyść składniki</button>}
+          </div>
+          {choosingIngredient && <ProductPicker products={data.book.products.filter(product => !ingredients.includes(product))}
+            onClose={closeIngredientPicker} onPick={product => {
+              setIngredients([...ingredients.map(item => item.id), product.id]);
+              closeIngredientPicker();
+            }} />}
+        </>}
       </div>
       {filters && <section className="panel flow"><div className="section-heading"><h2>Filtry makro na 100 g</h2><button className="plain" onClick={() => { setLimits({}); setSort('index'); }}>Wyczyść</button></div>
         <label>Sortowanie<select value={sort} onChange={event => setSort(event.target.value as Sort)}>
@@ -83,16 +124,16 @@ export function RecipesPage() {
           {['min', 'max'].map(bound => <label key={bound}>{bound}<input inputMode="decimal" value={limits[key + '-' + bound] ?? ''} onChange={e => setLimits({ ...limits, [key + '-' + bound]: e.target.value })} /></label>)}
         </fieldset>)}</div>
       </section>}
-      <div className="section-heading"><h2>{onlyFavorites ? 'Ulubione przepisy' : query || category || Object.values(limits).some(Boolean) ? 'Wyniki wyszukiwania' : 'Wybrane przepisy'}</h2><span className="muted">{visible.length} z {data.book.recipes.length}</span></div>
+      <div className="section-heading"><h2>{onlyFavorites ? 'Ulubione przepisy' : query || category || ingredients.length || Object.values(limits).some(Boolean) ? 'Wyniki wyszukiwania' : 'Wybrane przepisy'}</h2><span className="muted">{visible.length} z {data.book.recipes.length}</span></div>
       {!visible.length && <Empty title="Brak pasujących przepisów" />}
       <div className="recipe-layout">{featured && <article className="featured recipe-card">
-        <Link to={'/przepis/' + encodeURIComponent(featured.id)}><img src={featured.image} alt="" /><div className="card-content">
+        <Link to={'/przepis/' + encodeURIComponent(featured.id)} state={{ catalogSearch }}><img src={featured.image} alt="" /><div className="card-content">
           <span className="overline">{featured.category} · {num(featured.batch)} porcje</span>
           <h3>{featured.name}</h3>{recipeMacros(featured)}
         </div></Link><Favorite id={featured.id} />
       </article>}
       <div className={'recipe-list' + (featured ? '' : ' wide')}>{remaining.map(recipe => <article className="recipe-card compact" key={recipe.id}>
-        <Link to={'/przepis/' + encodeURIComponent(recipe.id)}>
+        <Link to={'/przepis/' + encodeURIComponent(recipe.id)} state={{ catalogSearch }}>
           <div className="recipe-symbol"><BookOpen size={23} strokeWidth={1.7} /></div>
           <div><h3>{recipe.name}</h3>{recipeMacros(recipe)}</div>
         </Link><Favorite id={recipe.id} />
@@ -107,13 +148,15 @@ export function RecipeDetail() {
   const { id } = useParams();
   const { data, update, editRecipe } = useFit();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const backToCatalog = typeof state?.catalogSearch === 'string' && state.catalogSearch ? '/?' + state.catalogSearch : '/';
   const recipe = data.book.recipes.find(item => item.id === id);
   const [portions, setPortions] = useState(recipe?.batch ?? 1);
   const [checked, setChecked] = useState<number[]>([]);
-  if (!recipe) return <><PageHeader title="Przepis" back={{ to: '/', label: 'Przepisy' }} /><Empty title="Przepis jest niedostępny" /></>;
+  if (!recipe) return <><PageHeader title="Przepis" back={{ to: backToCatalog, label: 'Przepisy' }} /><Empty title="Przepis jest niedostępny" /></>;
   const weight = recipeWeight(recipe);
   return <>
-    <PageHeader title={recipe.name} description={recipe.category} back={{ to: '/', label: 'Przepisy' }} actions={<>
+    <PageHeader title={recipe.name} description={recipe.category} back={{ to: backToCatalog, label: 'Przepisy' }} actions={<>
       {editRecipe && <Link className="button secondary" to={'/przepis/' + encodeURIComponent(recipe.id) + '/edytuj'}><Pencil size={17} /> Edytuj przepis</Link>}
       <Favorite id={recipe.id} />
     </>} />
