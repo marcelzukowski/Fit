@@ -98,8 +98,13 @@ export function RecipesPage() {
             {categories.map(item => <button key={item} className="chip" aria-pressed={category === item} onClick={() => choose(item)}>{item}</button>)}
             <button className="chip" aria-pressed={onlyFavorites} onClick={() => choose('ulubione')}><Heart size={14} /> Ulubione</button>
           </div>
-          <button className="button secondary" aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={17} /> Filtry</button>
+          <button type="button" className="button secondary" aria-expanded={filters} onClick={() => {
+            setFilters(!filters);
+            setChoosingIngredient(false);
+          }}><SlidersHorizontal size={17} /> {ingredients.length ? 'Filtry (' + ingredients.length + ')' : 'Filtry'}</button>
         </div>
+      </div>
+      {filters && <section className="panel flow" aria-label="Filtry przepisów">
         {!!data.book.products.length && <>
           <div className="chips">
             <button type="button" className="button secondary" ref={ingredientFilterButton} aria-expanded={choosingIngredient}
@@ -115,8 +120,7 @@ export function RecipesPage() {
               closeIngredientPicker();
             }} />}
         </>}
-      </div>
-      {filters && <section className="panel flow"><div className="section-heading"><h2>Filtry makro na 100 g</h2><button className="plain" onClick={() => { setLimits({}); setSort('index'); }}>Wyczyść</button></div>
+        <div className="section-heading"><h2>Filtry makro na 100 g</h2><button className="plain" onClick={() => { setLimits({}); setSort('index'); }}>Wyczyść</button></div>
         <label>Sortowanie<select value={sort} onChange={event => setSort(event.target.value as Sort)}>
           {Object.entries(sortOptions).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
         </select></label>
